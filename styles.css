@@ -554,12 +554,12 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger) !important; }
 
 /* ---------- Generator ---------- */
 
-.generator-grid {
+/* One centred column: preview, options, code, then the algorithm link. */
+.generator {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 372px;
-  gap: 20px;
-  margin-top: 20px;
-  align-items: start;
+  gap: 16px;
+  max-width: 800px;
+  margin: 20px auto 0;
 }
 
 .preview-panel { padding: 18px; }
@@ -571,10 +571,11 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger) !important; }
   align-items: center;
   justify-content: center;
 }
+/* Sized so that the preview and the options below it fit one screen. */
 canvas#stage {
   display: block;
   width: 100%;
-  max-width: 560px;
+  max-width: 400px;
   height: auto;
   aspect-ratio: 1 / 1;
 }
@@ -582,6 +583,7 @@ canvas#stage {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   margin-top: 14px;
 }
@@ -594,9 +596,7 @@ canvas#stage {
   font-weight: 600;
 }
 .size-control select { width: auto; padding: 6px 8px; }
-.preview-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
-
-.side-stack { display: flex; flex-direction: column; gap: 16px; }
+.preview-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 
 .card-head {
   display: flex;
@@ -685,8 +685,20 @@ canvas#stage {
 
 /* ---------- Options ---------- */
 
-.option-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.option-list.compact { margin-top: 10px; }
+.option-list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.option-list.compact { gap: 10px; margin-top: 10px; }
+/* Settings form: the caption sits left of its control (stacked below 720px). */
+.option-item {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 6px 20px;
+  align-items: center;
+}
+.option-caption { display: flex; flex-direction: column; gap: 2px; }
+.option-caption label { color: var(--text); font-size: 13px; font-weight: 600; }
+.option-caption small,
+.option-caption output { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.option-caption output { font-family: var(--font-mono); }
 .option-row {
   display: flex;
   align-items: flex-start;
@@ -707,17 +719,17 @@ canvas#stage {
 
 .range-row, .color-row, .text-row { padding: 8px 10px; background: var(--control-bg); border: 1px solid var(--line); }
 .range-row.disabled { opacity: 0.5; }
-.range-head, .color-head {
+.range-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
-.range-head output, .color-head output { color: var(--text); font-family: var(--font-mono); font-size: 12px; }
+/* The value hugs the right edge whether or not a label precedes it. */
+.range-head output { margin-left: auto; color: var(--text); font-family: var(--font-mono); font-size: 12px; }
 .range-row input[type="range"] { width: 100%; accent-color: var(--accent); display: block; }
 .text-row input[type="text"] { padding: 7px 10px; font-size: 13px; }
 .text-row-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
@@ -733,7 +745,15 @@ canvas#stage {
 }
 .color-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
 .color-row input[type="color"]::-webkit-color-swatch { border: none; border-radius: var(--radius); }
-.color-swatches { display: flex; gap: 6px; margin-top: 8px; }
+/* Picker and presets share a line; the gradient switch takes the next one. */
+.color-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 8px 12px;
+  align-items: center;
+}
+.color-row .option-row { grid-column: 1 / -1; }
+.color-swatches { display: flex; gap: 6px; }
 .color-swatch {
   flex: 1 1 0;
   min-width: 0;
@@ -1210,9 +1230,6 @@ html.dark .algorithm-dialog { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
 /* ---------- Responsive ---------- */
 
 @media (max-width: 960px) {
-  .generator-grid { grid-template-columns: minmax(0, 1fr); }
-  .side-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .side-stack .algorithm-trigger { grid-column: 1 / -1; }
   .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .example-strip { grid-template-columns: 1fr; }
   .trace-arrow { display: none; }
@@ -1247,7 +1264,9 @@ html.dark .algorithm-dialog { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
   .home-hero { padding: 26px 18px; }
   .home-hero h1 { font-size: 28px; }
   .hero-search { flex-direction: column; }
-  .side-stack { grid-template-columns: minmax(0, 1fr); }
+  /* Caption above the control once the row gets too narrow. */
+  .option-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .color-row { grid-template-columns: minmax(0, 1fr); }
   .steps-grid { grid-template-columns: minmax(0, 1fr); }
   .mapping-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .core-codes { grid-template-columns: repeat(3, minmax(0, 1fr)); }

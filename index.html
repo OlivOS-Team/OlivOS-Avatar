@@ -158,7 +158,7 @@
       </div>
     </section>
 
-    <section class="generator-grid" aria-label="头像生成器">
+    <section class="generator" aria-label="头像生成器">
       <div class="panel preview-panel">
         <div class="preview-stage">
           <canvas id="stage" width="1120" height="1120" aria-label="生成的 OlivOS 头像预览"></canvas>
@@ -199,51 +199,10 @@
         <p class="preview-note">导出的 PNG 不含调试标记，包含透明圆角 / 直角 / 圆形边缘。</p>
       </div>
 
-      <div class="side-stack">
-        <section class="panel code-panel">
-          <div class="card-head">
-            <h2>当前编码</h2>
-            <details class="mapping-details">
-              <summary class="badge badge-community" title="查看编码映射表">编码映射</summary>
-              <div class="mapping-popover">
-                <p class="mapping-popover-title">条带状态 → 循环码 → 数字</p>
-                <table class="mapping-table">
-                  <thead>
-                    <tr><th>条带状态（1 2 3）</th><th>循环码</th><th>数字</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr><td>000（无）</td><td><code>000</code></td><td><code>0</code></td></tr>
-                    <tr><td>001（仅 3）</td><td><code>001</code></td><td><code>1</code></td></tr>
-                    <tr><td>010（仅 2）</td><td><code>011</code></td><td><code>3</code></td></tr>
-                    <tr><td>011（2+3）</td><td><code>010</code></td><td><code>2</code></td></tr>
-                    <tr><td>100（仅 1）</td><td><code>110</code></td><td><code>6</code></td></tr>
-                    <tr><td>101（1+3）</td><td><code>111</code></td><td><code>7</code></td></tr>
-                    <tr><td>110（1+2）</td><td><code>101</code></td><td><code>5</code></td></tr>
-                    <tr><td>111（1+2+3）</td><td><code>100</code></td><td><code>4</code></td></tr>
-                  </tbody>
-                </table>
-                <p class="mapping-popover-note">每核心三类条带（1 正向 / 2 反向 / 3 转角）共 8 种状态；数字 = 循环码二进制值，构成 #xxxxxx 编码。</p>
-              </div>
-            </details>
-          </div>
-          <span class="meta-label">输入文本</span>
-          <p class="text-display" id="currentText">OlivOS</p>
-          <div class="core-codes" id="coreCodes" aria-label="各核心编码"></div>
-          <label class="field-label" for="codeInput">编码 #xxxxxx</label>
-          <input
-            type="text"
-            id="codeInput"
-            class="mono-input"
-            spellcheck="false"
-            autocomplete="off"
-            placeholder="例如 #510003"
-          >
-          <p class="code-status" id="codeStatus">输入 # 后 6 位数字（每位 0~7）可调整图形</p>
-        </section>
-
-        <section class="panel options-panel">
-          <h2>外观选项</h2>
-          <div class="option-list">
+      <section class="panel options-panel">
+        <h2>外观选项</h2>
+        <div class="option-list">
+          <div class="option-item">
             <label class="option-row">
               <input type="checkbox" id="tRounded" checked>
               <span><strong>圆角边框</strong><small>取消勾选为直角</small></span>
@@ -252,8 +211,13 @@
               <div class="range-head"><label for="rRadius">圆角程度</label><output id="rRadiusOut">36%</output></div>
               <input type="range" id="rRadius" min="0" max="100" step="1" value="36">
             </div>
+          </div>
+          <div class="option-item">
+            <div class="option-caption">
+              <label for="bgColor"><strong>背景颜色</strong></label>
+              <output id="bgColorOut">#00A0EA</output>
+            </div>
             <div class="color-row">
-              <div class="color-head"><label for="bgColor">背景颜色</label><output id="bgColorOut">#00A0EA</output></div>
               <input type="color" id="bgColor" value="#00a0ea">
               <div class="color-swatches" id="bgSwatches" role="group" aria-label="预设背景颜色">
                 <button type="button" class="color-swatch is-active" data-color="#00a0ea" style="background-color:#00a0ea" title="#00A0EA" aria-label="背景颜色 #00A0EA" aria-pressed="true"></button>
@@ -262,57 +226,102 @@
                 <button type="button" class="color-swatch" data-color="#00c853" style="background-color:#00c853" title="#00C853" aria-label="背景颜色 #00C853" aria-pressed="false"></button>
                 <button type="button" class="color-swatch" data-color="#ffc300" style="background-color:#ffc300" title="#FFC300" aria-label="背景颜色 #FFC300" aria-pressed="false"></button>
               </div>
+              <label class="option-row">
+                <input type="checkbox" id="tBgGradient" checked>
+                <span><strong>背景渐变</strong><small>由背景颜色计算明暗两端</small></span>
+              </label>
             </div>
-            <label class="option-row">
-              <input type="checkbox" id="tBgGradient" checked>
-              <span><strong>背景渐变</strong><small>由背景颜色计算明暗两端</small></span>
-            </label>
+          </div>
+          <div class="option-item">
+            <div class="option-caption">
+              <label for="rBlur"><strong>模糊程度</strong></label>
+              <small>柔化条带形成光晕，0% 为关闭；中心文字不受影响</small>
+            </div>
             <div class="range-row">
-              <div class="range-head"><label for="rBlur">模糊程度</label><output id="rBlurOut">0%</output></div>
+              <div class="range-head"><output id="rBlurOut">0%</output></div>
               <input type="range" id="rBlur" min="0" max="100" step="1" value="0">
-              <small class="text-row-hint">柔化条带形成光晕，0% 为关闭；中心文字不受影响</small>
+            </div>
+          </div>
+          <div class="option-item">
+            <div class="option-caption">
+              <label for="centerText"><strong>中心文字</strong></label>
+              <output id="centerTextOut">0/3</output>
             </div>
             <div class="text-row">
-              <div class="range-head"><label for="centerText">中心文字</label><output id="centerTextOut">0/3</output></div>
-              <input
-                type="text"
-                id="centerText"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="留空则不显示，最多 3 个字符"
-              >
+              <input type="text" id="centerText" autocomplete="off" spellcheck="false" placeholder="留空则不显示，最多 3 个字符">
               <small class="text-row-hint">彩色 emoji 会保留原色；白色符号请用文本符号（如 ♡）</small>
             </div>
           </div>
-          <details class="advanced-panel" id="advancedPanel">
-            <summary>高级调试显示</summary>
-            <div class="option-list compact">
-              <label class="option-row">
-                <input type="checkbox" id="tOcclusion" checked>
-                <span><strong>遮挡裁切</strong><small>关闭则直接叠画原始多边形</small></span>
-              </label>
-              <label class="option-row">
-                <input type="checkbox" id="tColorize">
-                <span><strong>组件着色</strong><small>按 1 / 2 / 3 类着色</small></span>
-              </label>
-              <label class="option-row">
-                <input type="checkbox" id="tCores">
-                <span><strong>核心编号 1~6</strong><small>仅预览显示</small></span>
-              </label>
-              <label class="option-row">
-                <input type="checkbox" id="tOutline">
-                <span><strong>组件轮廓</strong><small>仅预览显示</small></span>
-              </label>
+        </div>
+        <details class="advanced-panel" id="advancedPanel">
+          <summary>高级调试显示</summary>
+          <div class="option-list compact">
+            <label class="option-row">
+              <input type="checkbox" id="tOcclusion" checked>
+              <span><strong>遮挡裁切</strong><small>关闭则直接叠画原始多边形</small></span>
+            </label>
+            <label class="option-row">
+              <input type="checkbox" id="tColorize">
+              <span><strong>组件着色</strong><small>按 1 / 2 / 3 类着色</small></span>
+            </label>
+            <label class="option-row">
+              <input type="checkbox" id="tCores">
+              <span><strong>核心编号 1~6</strong><small>仅预览显示</small></span>
+            </label>
+            <label class="option-row">
+              <input type="checkbox" id="tOutline">
+              <span><strong>组件轮廓</strong><small>仅预览显示</small></span>
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel code-panel">
+        <div class="card-head">
+          <h2>当前编码</h2>
+          <details class="mapping-details">
+            <summary class="badge badge-community" title="查看编码映射表">编码映射</summary>
+            <div class="mapping-popover">
+              <p class="mapping-popover-title">条带状态 → 循环码 → 数字</p>
+              <table class="mapping-table">
+                <thead>
+                  <tr><th>条带状态（1 2 3）</th><th>循环码</th><th>数字</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>000（无）</td><td><code>000</code></td><td><code>0</code></td></tr>
+                  <tr><td>001（仅 3）</td><td><code>001</code></td><td><code>1</code></td></tr>
+                  <tr><td>010（仅 2）</td><td><code>011</code></td><td><code>3</code></td></tr>
+                  <tr><td>011（2+3）</td><td><code>010</code></td><td><code>2</code></td></tr>
+                  <tr><td>100（仅 1）</td><td><code>110</code></td><td><code>6</code></td></tr>
+                  <tr><td>101（1+3）</td><td><code>111</code></td><td><code>7</code></td></tr>
+                  <tr><td>110（1+2）</td><td><code>101</code></td><td><code>5</code></td></tr>
+                  <tr><td>111（1+2+3）</td><td><code>100</code></td><td><code>4</code></td></tr>
+                </tbody>
+              </table>
+              <p class="mapping-popover-note">每核心三类条带（1 正向 / 2 反向 / 3 转角）共 8 种状态；数字 = 循环码二进制值，构成 #xxxxxx 编码。</p>
             </div>
           </details>
-        </section>
+        </div>
+        <span class="meta-label">输入文本</span>
+        <p class="text-display" id="currentText">OlivOS</p>
+        <div class="core-codes" id="coreCodes" aria-label="各核心编码"></div>
+        <label class="field-label" for="codeInput">编码 #xxxxxx</label>
+        <input
+          type="text"
+          id="codeInput"
+          class="mono-input"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="例如 #510003"
+        >
+        <p class="code-status" id="codeStatus">输入 # 后 6 位数字（每位 0~7）可调整图形</p>
+      </section>
 
-        <button type="button" class="panel algorithm-trigger" id="openAlgorithmModal" aria-haspopup="dialog" aria-controls="algorithmModal">
-          <span class="fold-title">从文本到图像</span>
-          <span class="fold-hint">4 步流程 · 点击查看</span>
-          <span class="fold-chevron" aria-hidden="true">↗</span>
-        </button>
-      </div>
+      <button type="button" class="panel algorithm-trigger" id="openAlgorithmModal" aria-haspopup="dialog" aria-controls="algorithmModal">
+        <span class="fold-title">从文本到图像</span>
+        <span class="fold-hint">4 步流程 · 点击查看</span>
+        <span class="fold-chevron" aria-hidden="true">↗</span>
+      </button>
     </section>
 
   </main>

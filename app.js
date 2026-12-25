@@ -21,10 +21,9 @@
   const CENTER_SEGMENTER = (typeof Intl !== 'undefined' && Intl.Segmenter)
     ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
 
-  const state = {
-    text: 'OlivOS',
-    centerText: '',
-    config: [],
+  // Defaults are also what the share link leaves out, so a link only carries
+  // the settings that were actually changed.
+  const DEFAULTS = {
     rounded: true,
     radiusPct: 36,
     bgColor: DEFAULT_BG_COLOR,
@@ -33,6 +32,14 @@
     colorize: false,
     showCores: false,
     showOutlines: false,
+    downloadSize: 512,
+  };
+
+  const state = {
+    text: 'OlivOS',
+    centerText: '',
+    config: [],
+    ...DEFAULTS,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -47,6 +54,7 @@
   const traceBitsEl = $('traceBits');
   const traceCodeEl = $('traceCode');
   const downloadSizeEl = $('downloadSize');
+  const advancedPanel = $('advancedPanel');
   const themeToggle = $('themeToggle');
   const menuToggle = $('menuToggle');
   const siteNav = $('siteNav');
@@ -501,6 +509,12 @@
     updateChecks();
   }
 
+  // A setting is not changed until the address bar shows it.
+  function commitChange() {
+    renderPreview();
+    syncUrl();
+  }
+
   // ---------------------------------------------------------- validation
   const OCC_PRIORITY = { 1: 1, 2: 0, 3: 2 };
   const CLASS_RULE = { 1: '1 类正向延伸', 2: '2 类反向延伸', 3: '3 类转角延伸' };
@@ -631,13 +645,66 @@
     if (updateUrl) syncUrl();
   }
 
-  function syncUrl() {
+  // ---------------------------------------------------------- share link
+  // Every setting lives in the URL. Only the ones that differ from their
+  // default are written; readSettings() validates whatever comes back.
+  function shareUrl() {
     const url = new URL(window.location.href);
-    url.searchParams.set('text', state.text);
-    url.searchParams.delete('code');
-    if (state.centerText) url.searchParams.set('center', state.centerText);
-    else url.searchParams.delete('center');
-    window.history.replaceState(null, '', url);
+    const p = url.searchParams;
+    const put = (key, value) => {
+      if (value) p.set(key, value);
+      else p.delete(key);
+    };
+    if (state.text === null) {
+      // Typed by hand: the digits are the only source of the picture.
+      put('code', codeDigits(currentCodeGroups()));
+      p.delete('text');
+    } else {
+      p.set('text', state.text); // '' is a valid input and must survive as ?text=
+      p.delete('code');
+    }
+    put('center', state.centerText);
+    put('rounded', state.rounded ? '' : '0');
+    put('radius', state.radiusPct === DEFAULTS.radiusPct ? '' : String(state.radiusPct));
+    put('bg', state.bgColor === DEFAULTS.bgColor ? '' : state.bgColor.slice(1));
+    put('gradient', state.backgroundGradient ? '' : '0');
+    put('occlusion', state.occlusion ? '' : '0');
+    put('colorize', state.colorize ? '1' : '');
+    put('cores', state.showCores ? '1' : '');
+    put('outlines', state.showOutlines ? '1' : '');
+    put('size', state.downloadSize === DEFAULTS.downloadSize ? '' : String(state.downloadSize));
+    return url;
+  }
+
+  // The address bar is kept in step on every change. Browsers throttle
+  // history.*State() calls and throw once over the limit, which must not break
+  // the change itself: the link is rebuilt from the state when copied.
+  function syncUrl() {
+    try {
+      window.history.replaceState(null, '', shareUrl());
+    } catch (_err) { /* ignore */ }
+  }
+
+  // "?colorize" and "?colorize=1" switch a flag on; only an explicit false switches it off.
+  function readBool(raw) {
+    return !/^(0|false|no|off)$/i.test((raw || '').trim());
+  }
+
+  function readSettings(params) {
+    if (params.has('rounded')) state.rounded = readBool(params.get('rounded'));
+    const radius = parseInt(params.get('radius'), 10);
+    if (Number.isFinite(radius)) state.radiusPct = Math.min(100, Math.max(0, radius));
+    const bg = (params.get('bg') || '').match(/^#?([0-9a-f]{6})$/i);
+    if (bg) state.bgColor = '#' + bg[1].toLowerCase();
+    if (params.has('gradient')) state.backgroundGradient = readBool(params.get('gradient'));
+    if (params.has('occlusion')) state.occlusion = readBool(params.get('occlusion'));
+    if (params.has('colorize')) state.colorize = readBool(params.get('colorize'));
+    if (params.has('cores')) state.showCores = readBool(params.get('cores'));
+    if (params.has('outlines')) state.showOutlines = readBool(params.get('outlines'));
+    const size = params.get('size');
+    if (Array.from(downloadSizeEl.options).some((option) => option.value === size)) {
+      state.downloadSize = Number(size);
+    }
   }
 
   function applyCodeText(text, keepInput) {
@@ -665,16 +732,27 @@
 
   // ------------------------------------------------------------- init
   // Render before wiring events: a missing control can break a later binding,
-  // but the first paint (default "OlivOS", or ?text=) must still happen.
+  // but the first paint (default "OlivOS", or whatever the link carries) must
+  // still happen. The URL itself is left alone until something changes.
   const params = new URLSearchParams(window.location.search);
   const initialText = params.has('text') ? params.get('text') : 'OlivOS';
-  seedInput.value = initialText;
+  // A valid ?code= wins over ?text=: the picture is the one typed by hand.
+  const initialCode = params.has('code') ? parseCode(params.get('code')) : null;
+  readSettings(params);
+  seedInput.value = initialCode ? '' : initialText;
   applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   syncRadiusUI();
   syncBgColorUI();
+  syncToggleUI();
+  downloadSizeEl.value = String(state.downloadSize);
   state.centerText = limitCenterText(params.get('center'));
   syncCenterTextUI();
-  applyText(initialText, false);
+  if (initialCode) applyCodeText(params.get('code'), false);
+  else applyText(initialText, false);
+  // A link that carries a debug switch unfolds the section it lives in.
+  if (['occlusion', 'colorize', 'cores', 'outlines'].some((key) => params.has(key))) {
+    advancedPanel.open = true;
+  }
 
   // --------------------------------------------------------------- UI
   function syncRadiusUI() {
@@ -683,6 +761,7 @@
     const out = $('rRadiusOut');
     const row = $('radiusRow');
     roundedEl.checked = state.rounded;
+    radiusEl.value = String(state.radiusPct);
     radiusEl.disabled = !state.rounded;
     row.classList.toggle('disabled', !state.rounded);
     out.textContent = (state.rounded ? state.radiusPct : 0) + '%';
@@ -696,6 +775,14 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+  }
+
+  function syncToggleUI() {
+    $('tBgGradient').checked = state.backgroundGradient;
+    $('tOcclusion').checked = state.occlusion;
+    $('tColorize').checked = state.colorize;
+    $('tCores').checked = state.showCores;
+    $('tOutline').checked = state.showOutlines;
   }
 
   function updateCenterCount() {
@@ -772,7 +859,10 @@
 
   codeInput.addEventListener('input', () => {
     const ok = applyCodeText(codeInput.value, true);
-    if (ok) codeInput.classList.remove('invalid');
+    if (ok) {
+      codeInput.classList.remove('invalid');
+      syncUrl();
+    }
   });
   codeInput.addEventListener('blur', () => {
     if (!codeInput.classList.contains('invalid')) {
@@ -786,27 +876,31 @@
   $('tRounded').addEventListener('change', (event) => {
     state.rounded = event.target.checked;
     syncRadiusUI();
-    renderPreview();
+    commitChange();
   });
+  // The slider and the colour picker redraw while they move but share on
+  // release: a drag fires dozens of input events a second.
   $('rRadius').addEventListener('input', (event) => {
     state.radiusPct = parseInt(event.target.value, 10);
     syncRadiusUI();
     renderPreview();
   });
+  $('rRadius').addEventListener('change', syncUrl);
   $('tBgGradient').addEventListener('change', (event) => {
     state.backgroundGradient = event.target.checked;
-    renderPreview();
+    commitChange();
   });
   $('bgColor').addEventListener('input', (event) => {
     state.bgColor = event.target.value;
     syncBgColorUI();
     renderPreview();
   });
+  $('bgColor').addEventListener('change', syncUrl);
   document.querySelectorAll('.color-swatch').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.bgColor = btn.dataset.color;
       syncBgColorUI();
-      renderPreview();
+      commitChange();
     });
   });
   // While an IME composition is in progress the field must not be rewritten,
@@ -817,26 +911,26 @@
     if (commit && centerInput.value !== state.centerText) centerInput.value = state.centerText;
     updateCenterCount();
     renderPreview();
-    if (commit && state.text !== null) syncUrl();
+    if (commit) syncUrl();
   }
   centerInput.addEventListener('compositionstart', () => { centerComposing = true; });
   centerInput.addEventListener('compositionend', () => { centerComposing = false; applyCenterInput(true); });
   centerInput.addEventListener('input', () => { applyCenterInput(!centerComposing); });
   $('tOcclusion').addEventListener('change', (event) => {
     state.occlusion = event.target.checked;
-    renderPreview();
+    commitChange();
   });
   $('tColorize').addEventListener('change', (event) => {
     state.colorize = event.target.checked;
-    renderPreview();
+    commitChange();
   });
   $('tCores').addEventListener('change', (event) => {
     state.showCores = event.target.checked;
-    renderPreview();
+    commitChange();
   });
   $('tOutline').addEventListener('change', (event) => {
     state.showOutlines = event.target.checked;
-    renderPreview();
+    commitChange();
   });
 
   $('randomStringBtn').addEventListener('click', () => {
@@ -872,12 +966,16 @@
   $('copyLinkBtn').addEventListener('click', async (event) => {
     const btn = event.currentTarget;
     const original = btn.textContent;
+    // Built from the state rather than read back from the address bar, so the
+    // copy carries every setting even where the URL could not be rewritten.
+    const link = shareUrl().href;
+    syncUrl();
     let ok = false;
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(link);
       ok = true;
     } catch (_err) {
-      ok = fallbackCopy(window.location.href);
+      ok = fallbackCopy(link);
     }
     btn.textContent = ok ? '已复制链接' : '复制失败';
     window.setTimeout(() => { btn.textContent = original; }, 1600);
@@ -891,8 +989,13 @@
     return cleaned.slice(0, 32) || 'avatar';
   }
 
+  downloadSizeEl.addEventListener('change', () => {
+    state.downloadSize = parseInt(downloadSizeEl.value, 10);
+    syncUrl();
+  });
+
   $('downloadBtn').addEventListener('click', () => {
-    const size = parseInt(downloadSizeEl.value, 10) || 512;
+    const size = state.downloadSize;
     const off = document.createElement('canvas');
     drawAvatar(off, size, exportOptions());
     const codeCompact = codeDigits(currentCodeGroups());

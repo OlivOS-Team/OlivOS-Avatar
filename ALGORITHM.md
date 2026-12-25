@@ -301,4 +301,4 @@ python -m http.server 8765 --bind 127.0.0.1
 # 打开 http://127.0.0.1:8765/
 ```
 
-输入任意文本即可实时预览，选择下载尺寸、圆角与背景样式后点击「下载 PNG」即可导出对应图像；当前文本与编码会同步到页面 URL 的 `?text=` 参数，便于分享。
+输入任意文本即可实时预览，选择下载尺寸、圆角与背景样式后点击「下载 PNG」即可导出对应图像。全部设置都会同步到页面 URL 参数（`text` 或手动编码 `code`、`center`、`rounded`、`radius`、`bg`、`gradient`、`occlusion`、`colorize`、`cores`、`outlines`、`size`，等于默认值的参数省略），点击「复制链接」即可分享，打开链接即还原。

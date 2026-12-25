@@ -28,6 +28,13 @@
   const BLUR_MAX = 2.5;
   // A Gaussian is indistinguishable from zero this many sigmas out.
   const BLUR_TAILS = 3;
+  // Picture-in-picture: a small copy of the preview that stays in the corner
+  // as soon as the real one is no longer fully in view.
+  const PIP_PIXELS = 336;
+  // Once the top of the preview rises above this line (about where the sticky
+  // header ends) the copy shows, so the preview stays in sight while the
+  // options below are being adjusted.
+  const PIP_EDGE = 80;
 
   // Defaults are also what the share link leaves out, so a link only carries
   // the settings that were actually changed.
@@ -53,6 +60,8 @@
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('stage');
+  const pip = $('pip');
+  const pipCanvas = $('pipStage');
   const seedInput = $('seedInput');
   const codeInput = $('codeInput');
   const centerInput = $('centerText');
@@ -578,6 +587,16 @@
   function renderPreview() {
     drawAvatar(canvas, 1120, previewOptions());
     updateChecks();
+    syncPip();
+  }
+
+  // The copy is refreshed with every redraw, so it changes as the options do.
+  function syncPip() {
+    if (!pipCanvas) return;
+    const ctx = pipCanvas.getContext('2d');
+    ctx.clearRect(0, 0, PIP_PIXELS, PIP_PIXELS);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, 0, 0, PIP_PIXELS, PIP_PIXELS);
   }
 
   // A setting is not changed until the address bar shows it.
@@ -1149,6 +1168,20 @@
   themeToggle.addEventListener('click', () => {
     setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   });
+
+  // The copy shows once the top of the preview has scrolled past the header,
+  // and a click brings the preview back into the middle of the window.
+  if (pip && pipCanvas) {
+    const syncPipVisibility = () => {
+      pip.classList.toggle('is-visible', canvas.getBoundingClientRect().top < PIP_EDGE);
+    };
+    syncPipVisibility();
+    window.addEventListener('scroll', syncPipVisibility, { passive: true });
+    window.addEventListener('resize', syncPipVisibility, { passive: true });
+    pip.addEventListener('click', () => {
+      canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
 
   // Header shadow + mobile nav
   const header = $('siteHeader');

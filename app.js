@@ -571,6 +571,11 @@
   function syncBgColorUI() {
     $('bgColor').value = state.bgColor;
     $('bgColorOut').textContent = state.bgColor.toUpperCase();
+    document.querySelectorAll('.color-swatch').forEach((btn) => {
+      const active = btn.dataset.color === state.bgColor;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
   }
 
   $('generateForm').addEventListener('submit', (event) => {
@@ -664,6 +669,13 @@
     state.bgColor = event.target.value;
     syncBgColorUI();
     renderPreview();
+  });
+  document.querySelectorAll('.color-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.bgColor = btn.dataset.color;
+      syncBgColorUI();
+      renderPreview();
+    });
   });
   $('tOcclusion').addEventListener('change', (event) => {
     state.occlusion = event.target.checked;

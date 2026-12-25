@@ -1,0 +1,763 @@
+(function () {
+  'use strict';
+
+  const CLASS_COLOR = { 1: '#3ddc84', 2: '#ff9a3c', 3: '#ff4d6d' };
+  const CLS_BIT = { 1: 4, 2: 2, 3: 1 };
+  const THEME_KEY = 'olivos-avatar-theme';
+  const EXAMPLES = [
+    'OlivOS',
+    'OlivOS Companion',
+    '青果先锋',
+    'avatar.olivos.run',
+    'OlivOS Plugin Hub',
+    'OlivaDice',
+  ];
+
+  const state = {
+    text: 'OlivOS',
+    config: [],
+    rounded: true,
+    radiusPct: 36,
+    backgroundGradient: true,
+    occlusion: true,
+    colorize: false,
+    showCores: false,
+    showOutlines: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('stage');
+  const seedInput = $('seedInput');
+  const codeInput = $('codeInput');
+  const coreCodesEl = $('coreCodes');
+  const codeStatus = $('codeStatus');
+  const currentTextEl = $('currentText');
+  const traceFormulaEl = $('traceFormula');
+  const traceBitsEl = $('traceBits');
+  const traceCodeEl = $('traceCode');
+  const downloadSizeEl = $('downloadSize');
+  const themeToggle = $('themeToggle');
+  const menuToggle = $('menuToggle');
+  const siteNav = $('siteNav');
+  const checksBody = $('checksBody');
+
+  // ---------------------------------------------------------- encoding
+  function presentClasses(core) {
+    const present = new Set();
+    state.config.forEach(([cls, c]) => {
+      if (c === core && CLS_BIT[cls]) present.add(cls);
+    });
+    return [1, 2, 3].filter((cls) => present.has(cls));
+  }
+
+  function coreRaw(core) {
+    let raw = 0;
+    presentClasses(core).forEach((cls) => { raw |= CLS_BIT[cls]; });
+    return raw;
+  }
+
+  function grayEncode(raw) {
+    return (raw ^ (raw >> 1)) & 7;
+  }
+
+  function grayDecode(gray) {
+    let raw = 0;
+    let bit = 0;
+    for (let i = 2; i >= 0; i--) {
+      bit ^= (gray >> i) & 1;
+      raw |= bit << i;
+    }
+    return raw;
+  }
+
+  function bits3(n) {
+    return n.toString(2).padStart(3, '0');
+  }
+
+  function currentCodeGroups() {
+    const groups = [];
+    for (let core = 1; core <= 6; core++) {
+      groups.push(bits3(grayEncode(coreRaw(core))));
+    }
+    return groups;
+  }
+
+  // User-facing code: #xxxxxx, one digit 0~7 per core
+  // (digit = binary value of the 3-bit cyclic code).
+  function groupToDigit(group) {
+    return parseInt(group, 2);
+  }
+
+  function codeDigits(groups) {
+    return groups.map(groupToDigit).join('');
+  }
+
+  function formatCode(groups) {
+    return '#' + codeDigits(groups);
+  }
+
+  function configFromGroups(groups) {
+    const config = [];
+    for (let core = 1; core <= 6; core++) {
+      const gray = parseInt(groups[core - 1], 2);
+      const raw = grayDecode(gray);
+      [1, 2, 3].forEach((cls) => {
+        if (raw & CLS_BIT[cls]) config.push([cls, core]);
+      });
+    }
+    return config;
+  }
+
+  function parseCode(text) {
+    const compact = text.replace(/[\s,;|\-]/g, '');
+    let groups = null;
+    const m = compact.match(/^#?([0-7]{6})$/);
+    if (m) {
+      groups = m[1].split('').map((ch) => bits3(parseInt(ch, 10)));
+    } else if (/^[01]{18}$/.test(compact)) {
+      groups = [0, 1, 2, 3, 4, 5].map((i) => compact.slice(i * 3, i * 3 + 3));
+    }
+    if (!groups) return null;
+    return configFromGroups(groups);
+  }
+
+  function updateCoreCodes() {
+    const groups = currentCodeGroups();
+    coreCodesEl.innerHTML = groups.map((group, idx) => {
+      const core = idx + 1;
+      const present = presentClasses(core);
+      const desc = present.length ? present.map((cls) => `${cls} 类`).join('、') : '无';
+      return `<div class="core-code${present.length ? ' active' : ''}" title="核心 ${core}：${desc}"><span>核心 ${core}</span><b>${group}</b></div>`;
+    }).join('');
+    traceCodeEl.textContent = formatCode(groups);
+  }
+
+  function syncTrace() {
+    if (state.text === null) {
+      traceFormulaEl.textContent = '手动编码';
+      traceBitsEl.textContent = '—';
+    } else {
+      traceFormulaEl.textContent = `"olivos-avatar-v1\\0" + "${IDENTICON.DEFAULT_SALT}" + "\\0" + ${JSON.stringify(state.text)}`;
+      traceBitsEl.textContent = IDENTICON.encode(state.text).bits;
+    }
+    traceCodeEl.textContent = formatCode(currentCodeGroups());
+  }
+
+  // ------------------------------------------------------------ drawing
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+    ctx.beginPath();
+    if (r <= 0.001) {
+      ctx.rect(x, y, w, h);
+      return;
+    }
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+    ctx.lineTo(x + r, y + h);
+    ctx.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + r);
+    ctx.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  }
+
+  function pathPoly(ctx, poly) {
+    ctx.beginPath();
+    poly.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p[0], p[1]);
+      else ctx.lineTo(p[0], p[1]);
+    });
+    ctx.closePath();
+  }
+
+  function fillPoly(ctx, poly, color) {
+    pathPoly(ctx, poly);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function erasePoly(ctx, poly) {
+    pathPoly(ctx, poly);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function strokePoly(ctx, poly, color, width) {
+    pathPoly(ctx, poly);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAvatar(target, pixelSize, opts) {
+    const ctx = target.getContext('2d');
+    target.width = pixelSize;
+    target.height = pixelSize;
+    const k = pixelSize / GEO.SIZE;
+    const cornerRadius = opts.rounded
+      ? (opts.radiusPct / 100) * (GEO.SIZE / 2)
+      : 0;
+
+    const layer = document.createElement('canvas');
+    layer.width = pixelSize;
+    layer.height = pixelSize;
+
+    const ring = GEO.ringPolys();
+    const comps = state.config.map(([cls, core]) => ({
+      cls, core, poly: GEO.component(cls, core),
+    }));
+    const white = '#ffffff';
+    const ringColor = opts.colorize ? '#eef1f5' : white;
+    const col = opts.colorize ? CLASS_COLOR : { 1: white, 2: white, 3: white };
+
+    // ---- background
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelSize, pixelSize);
+    ctx.save();
+    ctx.scale(k, k);
+    roundRect(ctx, 0, 0, GEO.SIZE, GEO.SIZE, cornerRadius);
+    ctx.clip();
+    if (opts.backgroundGradient) {
+      const grad = ctx.createLinearGradient(0, 0, 44, 44);
+      grad.addColorStop(0, 'rgb(0,172,246)');
+      grad.addColorStop(1, 'rgb(0,120,196)');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = '#00a0ea';
+    }
+    ctx.fillRect(0, 0, GEO.SIZE, GEO.SIZE);
+    ctx.restore();
+
+    // ---- strips layer
+    const lctx = layer.getContext('2d');
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, pixelSize, pixelSize);
+    lctx.save();
+    lctx.scale(k, k);
+
+    const c2 = comps.filter((c) => c.cls === 2);
+    const c1 = comps.filter((c) => c.cls === 1);
+    const c3 = comps.filter((c) => c.cls === 3);
+
+    if (opts.occlusion) {
+      c2.forEach((c) => fillPoly(lctx, c.poly, col[2]));
+      c2.forEach((c) => {
+        for (let core = 1; core <= 6; core++) {
+          if (core === c.core) continue;
+          erasePoly(lctx, GEO.offsetConvex(ring[GEO.CORE_EDGE[core]], GEO.GAP));
+        }
+      });
+      c1.forEach((c) => erasePoly(lctx, GEO.offsetConvex(c.poly, GEO.GAP)));
+      c1.forEach((c) => fillPoly(lctx, c.poly, col[1]));
+      c3.forEach((c) => erasePoly(lctx, GEO.offsetConvex(c.poly, GEO.GAP)));
+      c3.forEach((c) => fillPoly(lctx, c.poly, col[3]));
+      ring.forEach((p) => fillPoly(lctx, p, ringColor));
+    } else {
+      ring.forEach((p) => fillPoly(lctx, p, ringColor));
+      [c2, c1, c3].forEach((list) => {
+        list.forEach((c) => {
+          lctx.save();
+          lctx.globalAlpha = opts.colorize ? 0.82 : 0.85;
+          fillPoly(lctx, c.poly, col[c.cls]);
+          lctx.restore();
+          if (!opts.colorize) strokePoly(lctx, c.poly, '#ffe066', 0.35);
+        });
+      });
+    }
+
+    if (opts.showOutlines) {
+      comps.forEach((c) => {
+        strokePoly(lctx, c.poly, opts.colorize ? '#ffffff' : '#ffe066', 0.35);
+      });
+    }
+    lctx.restore();
+
+    // ---- composite onto background clipped to the border shape
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(k, k);
+    roundRect(ctx, 0, 0, GEO.SIZE, GEO.SIZE, cornerRadius);
+    ctx.clip();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer, 0, 0);
+
+    if (opts.showCores) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(k, k);
+      const off = GEO.T * 0.9 + 5.2;
+      for (let core = 1; core <= 6; core++) {
+        const e = GEO.edgeData(GEO.CORE_EDGE[core]);
+        const x = e.mid[0] + e.n[0] * off;
+        const y = e.mid[1] + e.n[1] * off;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.55, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(18,20,25,.92)';
+        ctx.fill();
+        ctx.lineWidth = 0.22;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 2.15px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(core), x, y + 0.08);
+      }
+    }
+    ctx.restore();
+  }
+
+  function previewOptions() {
+    return {
+      rounded: state.rounded,
+      radiusPct: state.radiusPct,
+      backgroundGradient: state.backgroundGradient,
+      occlusion: state.occlusion,
+      colorize: state.colorize,
+      showCores: state.showCores,
+      showOutlines: state.showOutlines,
+    };
+  }
+
+  function exportOptions() {
+    return {
+      rounded: state.rounded,
+      radiusPct: state.radiusPct,
+      backgroundGradient: state.backgroundGradient,
+      occlusion: true,
+      colorize: false,
+      showCores: false,
+      showOutlines: false,
+    };
+  }
+
+  function renderPreview() {
+    drawAvatar(canvas, 1120, previewOptions());
+    updateChecks();
+  }
+
+  // ---------------------------------------------------------- validation
+  const OCC_PRIORITY = { 1: 1, 2: 0, 3: 2 };
+  const CLASS_RULE = { 1: '1 类正向延伸', 2: '2 类反向延伸', 3: '3 类转角延伸' };
+
+  function updateChecks() {
+    if (!checksBody) return;
+    const ring = GEO.ringPolys();
+    const comps = state.config.map(([cls, core]) => ({
+      cls, core, poly: GEO.component(cls, core),
+    }));
+    const lines = [];
+    const tagFor = (cls) => `<span class="check-tag c${cls}">${cls} 类</span>`;
+
+    if (!comps.length) {
+      checksBody.innerHTML = '<div class="check-line check-dim">当前只有基础六边形环，没有组件实例。</div>';
+      return;
+    }
+
+    const sameCoreClass3 = new Set(comps.filter((c) => c.cls === 3).map((c) => c.core));
+
+    comps.forEach((c, idx) => {
+      const owner = ring[GEO.CORE_EDGE[c.core]];
+      const dist = GEO.polyDist(c.poly, owner);
+      const oob = GEO.isOutOfBounds(c.poly);
+      const expected = c.cls === 1 ? 0 : GEO.GAP;
+      const good = Math.abs(dist - expected) < 0.02;
+      const hits3 = comps.filter((o) => o.cls === 3 && o !== c && GEO.polysOverlap(c.poly, o.poly, 0.0));
+      const hits1 = comps.filter((o) => o.cls === 1 && o !== c && GEO.polysOverlap(c.poly, o.poly, 0.0));
+      let note = '';
+      if (c.cls === 1) {
+        note = hits3.length
+          ? `被 ${hits3.map((o) => `3 类@核心${o.core}`).join('、')} 遮挡，gap 生效`
+          : (sameCoreClass3.has(c.core)
+            ? '同核心有转角延伸：被 3 类遮挡，gap 生效'
+            : '与所属核心直接连接（无缝），未被 3 类遮挡');
+      } else if (c.cls === 2) {
+        const crossed = [];
+        for (let core = 1; core <= 6; core++) {
+          if (core === c.core) continue;
+          const d2 = GEO.polyDist(c.poly, ring[GEO.CORE_EDGE[core]]);
+          if (d2 <= 0.05) crossed.push(core);
+        }
+        const blockers = [];
+        if (crossed.length) blockers.push(`核心 ${crossed.join('、')} 条带`);
+        [...hits1, ...hits3].forEach((o) => blockers.push(`${o.cls} 类@核心${o.core}`));
+        note = blockers.length
+          ? `被 ${blockers.join('、')} 遮挡并留 GAP`
+          : '未被其他条带遮挡';
+      } else if (c.cls === 3) {
+        const prev = c.core === 1 ? 6 : c.core - 1;
+        note = `延伸方向平行于核心 ${prev} 方向；端面与核心 ${c.core} 外边共线（最高优先级，不被遮挡）`;
+      }
+      lines.push(
+        `<div class="check-line">
+           ${tagFor(c.cls)}
+           <span>#${idx + 1} 归属核心 ${c.core}（${GEO.CORE_NAMES[c.core]}）</span>
+           <span>距所属核心 <b class="${good ? 'check-ok' : 'check-bad'}">${dist.toFixed(3)}</b>（期望 ${expected.toFixed(3)}）</span>
+           <span class="${oob ? 'check-ok' : 'check-bad'}">出界 ${oob ? '✓' : '✗'}</span>
+           <span class="check-dim">| ${note}</span>
+         </div>`
+      );
+    });
+
+    for (let i = 0; i < comps.length; i++) {
+      for (let j = i + 1; j < comps.length; j++) {
+        const a = comps[i];
+        const b = comps[j];
+        if (!GEO.polysOverlap(a.poly, b.poly, 0.0)) continue;
+        let rule;
+        if (OCC_PRIORITY[a.cls] === OCC_PRIORITY[b.cls]) {
+          rule = `同为 ${CLASS_RULE[a.cls]}，相交处直接合并显示`;
+        } else {
+          const hi = OCC_PRIORITY[a.cls] > OCC_PRIORITY[b.cls] ? a : b;
+          const lo = hi === a ? b : a;
+          rule = `${CLASS_RULE[hi.cls]}@核心${hi.core} 遮挡 ${CLASS_RULE[lo.cls]}@核心${lo.core}（gap ${GEO.GAP.toFixed(3)} 生效）`;
+        }
+        lines.push(
+          `<div class="check-line">
+             <span class="check-tag">${a.cls}类@${a.core} × ${b.cls}类@${b.core}</span>
+             <span>相交</span>
+             <span class="check-dim">| ${rule}</span>
+           </div>`
+        );
+      }
+    }
+
+    const byCoreCls = new Map();
+    comps.forEach((c) => {
+      const key = c.core + '-' + c.cls;
+      byCoreCls.set(key, (byCoreCls.get(key) || 0) + 1);
+    });
+    for (let core = 1; core <= 6; core++) {
+      if (byCoreCls.get(core + '-1') && !byCoreCls.get(core + '-3')) {
+        lines.push(`<div class="check-line check-dim">提示：核心 ${core} 正向延伸无同核心转角延伸 → 与核心条带无缝连接。</div>`);
+      }
+      if (byCoreCls.get(core + '-1') && byCoreCls.get(core + '-3')) {
+        lines.push(`<div class="check-line check-dim">提示：核心 ${core} 同时有正向与转角延伸 → 3 类遮挡 1 类，gap 生效。</div>`);
+      }
+    }
+
+    checksBody.innerHTML = lines.join('');
+  }
+
+  // ------------------------------------------------------------- state
+  function applyConfig(config, keepCodeInput) {
+    state.config = config;
+    updateCoreCodes();
+    if (!keepCodeInput) {
+      codeInput.value = formatCode(currentCodeGroups());
+      codeInput.classList.remove('invalid');
+    }
+    syncTrace();
+    renderPreview();
+  }
+
+  function applyText(text, updateUrl) {
+    state.text = text;
+    const result = IDENTICON.encode(text);
+    currentTextEl.textContent = text === '' ? '（空字符串）' : text;
+    codeInput.value = formatCode(result.groups);
+    codeInput.classList.remove('invalid');
+    codeStatus.classList.remove('error');
+    codeStatus.textContent = '输入 # 后 6 位数字（每位 0~7）可调整图形';
+    state.config = configFromGroups(result.groups);
+    updateCoreCodes();
+    syncTrace();
+    renderPreview();
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('text', text);
+      url.searchParams.delete('code');
+      window.history.replaceState(null, '', url);
+    }
+  }
+
+  function applyCodeText(text, keepInput) {
+    const cfg = parseCode(text);
+    if (!cfg) {
+      codeInput.classList.add('invalid');
+      codeStatus.classList.add('error');
+      codeStatus.textContent = '编码无效：请输入 #xxxxxx（6 位 0~7 的数字）';
+      return false;
+    }
+    state.text = null;
+    currentTextEl.textContent = '手动编码';
+    codeInput.classList.remove('invalid');
+    codeStatus.classList.remove('error');
+    codeStatus.textContent = '已应用编码';
+    state.config = cfg;
+    if (!keepInput) {
+      codeInput.value = formatCode(currentCodeGroups());
+    }
+    updateCoreCodes();
+    syncTrace();
+    renderPreview();
+    return true;
+  }
+
+  // --------------------------------------------------------------- UI
+  function syncRadiusUI() {
+    const roundedEl = $('tRounded');
+    const radiusEl = $('rRadius');
+    const out = $('rRadiusOut');
+    const row = $('radiusRow');
+    roundedEl.checked = state.rounded;
+    radiusEl.disabled = !state.rounded;
+    row.classList.toggle('disabled', !state.rounded);
+    out.textContent = (state.rounded ? state.radiusPct : 0) + '%';
+  }
+
+  $('generateForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyText(seedInput.value, true);
+  });
+  seedInput.addEventListener('input', () => {
+    applyText(seedInput.value, true);
+  });
+  document.addEventListener('click', (event) => {
+    const mapping = document.querySelector('.mapping-details');
+    if (mapping && mapping.open && !mapping.contains(event.target)) {
+      mapping.open = false;
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      const mapping = document.querySelector('.mapping-details');
+      if (mapping) mapping.open = false;
+    }
+  });
+
+  const algorithmModal = $('algorithmModal');
+  const openAlgorithmModalBtn = $('openAlgorithmModal');
+  if (algorithmModal && openAlgorithmModalBtn) {
+    openAlgorithmModalBtn.addEventListener('click', () => {
+      if (typeof algorithmModal.showModal === 'function') algorithmModal.showModal();
+      else algorithmModal.setAttribute('open', '');
+    });
+    const closeAlgorithmModalBtn = $('closeAlgorithmModal');
+    if (closeAlgorithmModalBtn) {
+      closeAlgorithmModalBtn.addEventListener('click', () => algorithmModal.close());
+    }
+    algorithmModal.addEventListener('click', (event) => {
+      if (event.target === algorithmModal) algorithmModal.close();
+    });
+  }
+
+  const checksModal = $('checksModal');
+  const openChecksModalBtn = $('openChecksModal');
+  if (checksModal && openChecksModalBtn) {
+    openChecksModalBtn.addEventListener('click', () => {
+      updateChecks();
+      if (typeof checksModal.showModal === 'function') checksModal.showModal();
+      else checksModal.setAttribute('open', '');
+    });
+    const closeChecksModalBtn = $('closeChecksModal');
+    if (closeChecksModalBtn) {
+      closeChecksModalBtn.addEventListener('click', () => checksModal.close());
+    }
+    checksModal.addEventListener('click', (event) => {
+      if (event.target === checksModal) checksModal.close();
+    });
+  }
+  document.querySelectorAll('.example-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const text = chip.dataset.text || '';
+      seedInput.value = text;
+      applyText(text, true);
+    });
+  });
+
+  codeInput.addEventListener('input', () => {
+    const ok = applyCodeText(codeInput.value, true);
+    if (ok) codeInput.classList.remove('invalid');
+  });
+  codeInput.addEventListener('blur', () => {
+    if (!codeInput.classList.contains('invalid')) {
+      codeInput.value = formatCode(currentCodeGroups());
+    }
+  });
+  codeInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') codeInput.blur();
+  });
+
+  $('tRounded').addEventListener('change', (event) => {
+    state.rounded = event.target.checked;
+    syncRadiusUI();
+    renderPreview();
+  });
+  $('rRadius').addEventListener('input', (event) => {
+    state.radiusPct = parseInt(event.target.value, 10);
+    syncRadiusUI();
+    renderPreview();
+  });
+  $('tBgGradient').addEventListener('change', (event) => {
+    state.backgroundGradient = event.target.checked;
+    renderPreview();
+  });
+  $('tOcclusion').addEventListener('change', (event) => {
+    state.occlusion = event.target.checked;
+    renderPreview();
+  });
+  $('tColorize').addEventListener('change', (event) => {
+    state.colorize = event.target.checked;
+    renderPreview();
+  });
+  $('tCores').addEventListener('change', (event) => {
+    state.showCores = event.target.checked;
+    renderPreview();
+  });
+  $('tOutline').addEventListener('change', (event) => {
+    state.showOutlines = event.target.checked;
+    renderPreview();
+  });
+
+  $('randomBtn').addEventListener('click', () => {
+    const pool = EXAMPLES.filter((item) => item !== seedInput.value);
+    const text = pool[Math.floor(Math.random() * pool.length)] || 'OlivOS';
+    seedInput.value = text;
+    applyText(text, true);
+  });
+
+  $('randomStringBtn').addEventListener('click', () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const length = 8 + Math.floor(Math.random() * 5);
+    const bytes = new Uint8Array(length);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let text = '';
+    for (let i = 0; i < length; i++) {
+      text += alphabet[bytes[i] % alphabet.length];
+    }
+    seedInput.value = text;
+    applyText(text, true);
+  });
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_err) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  $('copyLinkBtn').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    const original = btn.textContent;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      ok = true;
+    } catch (_err) {
+      ok = fallbackCopy(window.location.href);
+    }
+    btn.textContent = ok ? '已复制链接' : '复制失败';
+    window.setTimeout(() => { btn.textContent = original; }, 1600);
+  });
+
+  function sanitizeFilename(text) {
+    const cleaned = String(text)
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/\s+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return cleaned.slice(0, 32) || 'avatar';
+  }
+
+  $('downloadBtn').addEventListener('click', () => {
+    const size = parseInt(downloadSizeEl.value, 10) || 512;
+    const off = document.createElement('canvas');
+    drawAvatar(off, size, exportOptions());
+    const codeCompact = codeDigits(currentCodeGroups());
+    const name = `olivos-avatar-${sanitizeFilename(state.text === null ? '' : state.text)}-${codeCompact}-${size}.png`;
+    off.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+  });
+
+  // ------------------------------------------------------------- theme
+  function storedTheme() {
+    try {
+      const value = localStorage.getItem(THEME_KEY);
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    const meta = $('themeColorMeta');
+    if (meta) meta.setAttribute('content', isDark ? '#242933' : '#00A0EA');
+    if (themeToggle) {
+      themeToggle.setAttribute('aria-label', isDark ? '切换浅色模式' : '切换深色模式');
+      themeToggle.setAttribute('title', isDark ? '切换浅色模式' : '切换深色模式');
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+    }
+  }
+
+  function currentTheme() {
+    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  }
+
+  function setTheme(theme) {
+    try { localStorage.setItem(THEME_KEY, theme); } catch (_err) { /* ignore */ }
+    applyTheme(theme);
+  }
+
+  themeToggle.addEventListener('click', () => {
+    setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  });
+
+  // Header shadow + mobile nav
+  const header = $('siteHeader');
+  const syncHeader = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
+  syncHeader();
+  window.addEventListener('scroll', syncHeader, { passive: true });
+
+  menuToggle.addEventListener('click', () => {
+    const open = siteNav.classList.toggle('is-open');
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+  });
+  siteNav.addEventListener('click', () => {
+    siteNav.classList.remove('is-open');
+    menuToggle.setAttribute('aria-expanded', 'false');
+    menuToggle.setAttribute('aria-label', '打开导航菜单');
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      siteNav.classList.remove('is-open');
+      menuToggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // ------------------------------------------------------------- init
+  const params = new URLSearchParams(window.location.search);
+  const initialText = params.has('text') ? params.get('text') : 'OlivOS';
+  seedInput.value = initialText;
+  applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  syncRadiusUI();
+  applyText(initialText, false);
+})();

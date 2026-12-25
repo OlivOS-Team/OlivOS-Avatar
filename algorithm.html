@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>算法说明 · OlivOS 头像</title>
+  <meta name="description" content="OlivOS 头像生成算法：从任意文本到确定性图像的完整流程。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#00A0EA" id="themeColorMeta">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./favicon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script>
+    (function () {
+      try {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("olivos-avatar-theme");
+        } catch (error) {}
+        var prefersDark = false;
+        try {
+          prefersDark =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        } catch (error) {}
+        if (saved === "dark" || (!saved && prefersDark)) {
+          document.documentElement.classList.add("dark");
+        }
+        var meta = document.getElementById("themeColorMeta");
+        if (meta) {
+          meta.setAttribute(
+            "content",
+            document.documentElement.classList.contains("dark") ? "#242933" : "#00A0EA"
+          );
+        }
+      } catch (error) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html#generator" aria-label="OlivOS 头像生成器">
+        <img class="brand-logo" src="./assets/logo.png" alt="OlivOS" width="34" height="34">
+        <span class="brand-text">OlivOS 头像</span>
+      </a>
+      <div class="header-end">
+        <button
+          type="button"
+          class="theme-toggle"
+          id="themeToggle"
+          aria-label="切换深色模式"
+          aria-pressed="false"
+          title="切换深色模式"
+        >
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="5" />
+            <line x1="12" y1="1" x2="12" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="23" />
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+            <line x1="1" y1="12" x2="3" y2="12" />
+            <line x1="21" y1="12" x2="23" y2="12" />
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="menu-toggle"
+          id="menuToggle"
+          aria-label="打开导航菜单"
+          aria-expanded="false"
+          aria-controls="siteNav"
+          title="打开导航菜单"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+        <nav class="site-nav" id="siteNav" aria-label="主导航">
+          <a href="./index.html#generator">生成器</a>
+          <a href="./algorithm.html" class="is-active" aria-current="page">算法</a>
+          <a href="https://github.com/OlivOS-Team/OlivOS-Avatar" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container doc-container" tabindex="-1">
+    <div class="page-head doc-head">
+      <div>
+        <h1>从文本到图像：完整算法说明</h1>
+        <p>输入任意 Unicode 字符串，确定性输出一张 OlivOS 风格头像图像。</p>
+      </div>
+      <a class="btn" href="./index.html#generator">
+        <span aria-hidden="true">←</span>
+        返回生成器
+      </a>
+    </div>
+
+    <div class="panel doc-panel">
+      <pre class="pipeline">文本 text
+  │  UTF-8 + 域前缀 + 盐值
+  ▼
+SHA-256
+  │  取摘要前 18 位，按 3 位分组
+  ▼
+6 × 3 位循环码  (核心 1 → 核心 6)
+  │  Gray 解码
+  ▼
+每核心三类条带的有无 (1 正向 / 2 反向 / 3 转角)
+  │  由核心条带推导 6 条环条带 + 0~18 条组件多边形
+  ▼
+多边形集合 (44×44 坐标系)
+  │  按优先级 3 &gt; 1 &gt; 2 与统一 GAP 做可见区域裁切
+  ▼
+白色条带蒙版 ∪ 基础环
+  │  与背景、边框形状（直角 / 圆角 / 圆形）合成
+  ▼
+RGBA 头像图像</pre>
+
+      <p class="muted">本页面参考实现：<code>identicon.js</code>（文本 → 18 位编码）、<code>geometry.js</code>（几何与组件多边形）、<code>index.html</code> / <code>styles.css</code> / <code>app.js</code>（交互式生成页面与 PNG 导出）。</p>
+
+      <h2>1. 文本 → 18 位编码</h2>
+      <h3>1.1 预映射串</h3>
+      <p>对输入字符串不做裁剪、大小写转换或归一化；直接取其 UTF-8 编码，拼接为：</p>
+      <pre><code>preimage = "olivos-avatar-v1" + "\0" + salt + "\0" + utf8(text)</code></pre>
+      <ul>
+        <li><code>\0</code> 表示单个 NUL 字节（0x00）。</li>
+        <li><code>salt</code> 为字符串盐值；默认 <code>DEFAULT_SALT = "599423"</code>。</li>
+        <li>默认盐值专门选出，使 <code>OlivOS</code> 映射到 Logo 编码；其他字符串同样保持确定性。</li>
+      </ul>
+
+      <h3>1.2 SHA-256 → 18 位</h3>
+      <p>计算 <code>digest = SHA-256(preimage)</code>（32 字节），取前 3 字节 <code>d0, d1, d2</code> 的高 18 位：</p>
+      <pre><code>bits = ((d0 &lt;&lt; 10) | (d1 &lt;&lt; 2) | (d2 &gt;&gt; 6)) &amp; 0x3FFFF</code></pre>
+      <p>把 <code>bits</code> 写成 18 位二进制，从高位到低位按 3 位一组切分：</p>
+      <pre><code>group[1] = bits[17..15]   核心 1
+group[2] = bits[14..12]   核心 2
+...
+group[6] = bits[2..0]     核心 6</code></pre>
+      <p>每组 3 位直接作为一个核心的<strong>循环码（3 位格雷码）</strong>。全部 8⁶ = 262,144 种 18 位取值都合法且等概率，不做空图或全满剔除。</p>
+
+      <h2>2. 循环码 → 每核心三类条带</h2>
+      <p>3 位循环码 <code>g = (g2, g1, g0)</code> 按以下规则解码为原始状态位 <code>r = (r2, r1, r0)</code>：</p>
+      <pre><code>r2 = g2
+r1 = g2 XOR g1
+r0 = g2 XOR g1 XOR g0</code></pre>
+      <p><code>r2 / r1 / r0</code> 分别表示该核心上三类条带是否存在：</p>
+      <table class="doc-table">
+        <thead><tr><th>状态位（1 正向 / 2 反向 / 3 转角）</th><th>循环码</th></tr></thead>
+        <tbody>
+          <tr><td>000（无）</td><td><code>000</code></td></tr>
+          <tr><td>001（仅 3）</td><td><code>001</code></td></tr>
+          <tr><td>010（仅 2）</td><td><code>011</code></td></tr>
+          <tr><td>011（2+3）</td><td><code>010</code></td></tr>
+          <tr><td>100（仅 1）</td><td><code>110</code></td></tr>
+          <tr><td>101（1+3）</td><td><code>111</code></td></tr>
+          <tr><td>110（1+2）</td><td><code>101</code></td></tr>
+          <tr><td>111（1+2+3）</td><td><code>100</code></td></tr>
+        </tbody>
+      </table>
+      <p>解码全部 6 个核心后得到组件配置 <code>[(类别, 核心), ...]</code>，每个核心内同类条带最多出现一次。</p>
+      <p>站点展示格式为 <code>#xxxxxx</code>：每一位对应一个核心，直接取该核心 3 位循环码的二进制值（<code>000→0</code>、<code>001→1</code>、<code>011→3</code>、<code>010→2</code>、<code>110→6</code>、<code>111→7</code>、<code>101→5</code>、<code>100→4</code>）。例如 Logo 的 <code>101 001 000 000 000 011</code> 显示为 <code>#510003</code>。</p>
+
+      <h2>3. 几何：44×44 坐标系</h2>
+      <p>所有几何都在 44×44 头像坐标系中定义，最终按输出尺寸等比缩放。</p>
+      <h3>3.1 固定参数</h3>
+      <table class="doc-table">
+        <thead><tr><th>常量</th><th>数值</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>R</code></td><td>14.344</td><td>六边形外接圆半径（<code>0.326 × 44</code>）</td></tr>
+          <tr><td><code>T</code></td><td>3.42965</td><td>条带厚度（<code>0.2391R</code>）</td></tr>
+          <tr><td><code>S</code></td><td>2.72106</td><td>条带沿边偏移（<code>0.1897R</code>）</td></tr>
+          <tr><td><code>L</code></td><td>14.84222</td><td>梯形长底（<code>R(1 + √3·0.2391 − 2·0.1897)</code>）</td></tr>
+          <tr><td><code>C</code></td><td>(22, 22)</td><td>画布中心</td></tr>
+          <tr><td><code>GAP</code></td><td>1.28336</td><td>唯一间距（<code>0.08947R</code>）</td></tr>
+          <tr><td><code>ALONG</code></td><td>1.48189</td><td>60° 互锁链上的沿线间距（<code>GAP / cos30°</code>）</td></tr>
+          <tr><td><code>OVER</code></td><td>6.5</td><td>延伸条带超出边界的余量，保证末端切面完全不可见</td></tr>
+        </tbody>
+      </table>
+      <p>平顶正六边形顶点（屏幕坐标系，y 向下）：</p>
+      <pre><code>v[k] = (C.x + R·cos(60°·k), C.y + R·sin(60°·k)),  k = 0..5</code></pre>
+
+      <h3>3.2 边数据与核心编号</h3>
+      <p>几何边按顺时针编号 <code>i = 0..5</code>：0 顶、1 右上、2 右下、3 底、4 左下、5 左上。核心编号从右下开始逆时针 1→6：</p>
+      <pre><code>CORE_EDGE = {1: 2, 2: 1, 3: 0, 4: 5, 5: 4, 6: 3}</code></pre>
+      <p>对边 <code>i</code>：</p>
+      <pre><code>A = v[(i + 4) % 6]
+B = v[(i + 5) % 6]
+u = normalize(B − A)              // 沿边方向
+n = (u.y, −u.x)                   // 外法线
+mid = (A + B) / 2
+angle = 60° · i</code></pre>
+
+      <h3>3.3 梯形条带多边形</h3>
+      <p>厚度 <code>t</code>、长度 <code>len</code>、局部切角宽 <code>k = t / √3</code>：</p>
+      <pre><code>local = [
+  (−len/2,      t/2),
+  ( len/2,      t/2),
+  ( len/2 − k, −t/2),
+  (−len/2 + k, −t/2),
+]</code></pre>
+      <ul>
+        <li><code>wideUp = true</code> 时翻转所有点的 y（长底朝另一侧）。</li>
+        <li>绕原点旋转 <code>angle</code> 后平移到目标中心；<code>len</code> 下限为 <code>2k + 0.5</code>。</li>
+        <li><code>edge_strip(mid, angle, len, t, normal, baseOutward)</code>：<code>off = (−sin(angle)·t/2, cos(angle)·t/2)</code>，<code>wideUp = (dot(off, normal) &gt; 0) != baseOutward</code>。</li>
+      </ul>
+
+      <h3>3.4 基础环 6 条带</h3>
+      <pre><code>center = mid + u · S
+ringStrip(i) = edge_strip(center, angle, L, T, n, baseOutward=false)</code></pre>
+
+      <h3>3.5 三类组件</h3>
+      <p>设组件所属核心为 <code>core</code>，<code>e = CORE_EDGE[core]</code>，取该边 <code>(A, B, u, n, mid, angle)</code>。</p>
+      <p><strong>边界距离</strong> <code>borderDistance(p, d)</code>：从点 <code>p</code> 沿方向 <code>d</code> 到正方形 <code>[0,44]²</code> 边界的最近正距离，取 x=0、x=44、y=0、y=44 的 <code>t = (boundary − p[axis]) / d[axis]</code> 中最小正值。</p>
+      <p><strong>延伸构造</strong> <code>extend(start, dir, n, angle)</code>：</p>
+      <pre><code>d = borderDistance(start, dir)
+length = d + OVER + 0.5
+center = start + dir · length / 2
+polygon = edge_strip(center, angle, length, T, n, baseOutward=true)</code></pre>
+      <p><strong>1 类 · 正向延伸</strong></p>
+      <pre><code>ax = S + L/2 − T/√3
+start = mid + u · ax
+polygon = extend(start, +u, n, angle)</code></pre>
+      <p>起点与所属核心条带 <code>+u</code> 端切面无缝贴合（间距 0）；被 3 类转角延伸覆盖时按遮挡规则留 <code>GAP</code>。</p>
+      <p><strong>2 类 · 反向延伸</strong></p>
+      <pre><code>ax = S − L/2 + T/√3 − GAP/cos30°
+start = mid + u · ax
+polygon = extend(start, −u, n, angle)</code></pre>
+      <p>沿所属核心条带 <code>−u</code> 端同轴反向延伸，穿过逆时针下一个核心条带时被该核心条带遮挡。</p>
+      <p><strong>3 类 · 转角延伸</strong></p>
+      <pre><code>ring = ringStrip(e)
+Bc = ring[2]                                  // 核心条带外边 +u 端角点
+P = Bc + u · ALONG
+Q = P + u · (T / cos30°)
+ext = edge_data((e + 1) % 6).u                // 平行于顺时针前一个核心 k−1 方向
+Llong = borderDistance(P, ext) + OVER + 0.5
+polygon = [P, Q, Q + ext·Llong, P + ext·Llong]</code></pre>
+      <p>近端切面 <code>P → Q</code> 与所属核心条带外边共线、沿外边错开 <code>ALONG</code>，随后沿与核心 <code>k−1</code> 平行的方向转折并延伸出屏。</p>
+
+      <h2>4. 遮挡与可见区域</h2>
+      <ul>
+        <li>优先级：<code>3 类转角延伸 &gt; 1 类正向延伸 &gt; 2 类反向延伸</code></li>
+        <li>核心条带会遮挡穿过它们的 2 类反向延伸（只遮挡非其所属核心的条带）</li>
+        <li>阻挡多边形由原始多边形做等距 miter 外扩 <code>GAP</code> 得到（<code>offset_convex(poly, GAP)</code>）</li>
+      </ul>
+      <pre><code>white = ring_mask
+for 每个组件:
+  cls 3: visible = poly
+  cls 1: visible = poly \ union(offset(poly_3, GAP))
+  cls 2: visible = poly \ (
+             union_{core' ≠ owner}(offset(ring[core'], GAP))
+             ∪ union(offset(poly_1, GAP))
+             ∪ union(offset(poly_3, GAP))
+         )
+  white = white ∪ visible</code></pre>
+      <p>实现上在超采样分辨率下绘制蒙版，再降采样得到抗锯齿边缘。</p>
+
+      <h2>5. 背景、边框与合成</h2>
+      <ul>
+        <li>画布：<code>44×44</code> 坐标系按 <code>k = 输出尺寸 / 44</code> 缩放。</li>
+        <li>背景：默认左上 <code>rgb(0,172,246)</code> → 右下 <code>rgb(0,120,196)</code> 对角渐变；可切换品牌纯色 <code>#00A0EA</code>。</li>
+        <li>边框形状：直角（半径 0）、圆角（默认 <code>36%</code>，即 <code>r = 7.92</code>）、百分比 <code>0~100%</code> 映射到 <code>0~22</code>，使用真实圆弧，<code>100%</code> 时为正圆。</li>
+        <li>合成：背景按边框形状裁剪，形状外透明；白色条带蒙版与边框形状蒙版相乘后覆盖到背景上，输出 RGBA 图像。</li>
+      </ul>
+
+      <h2>6. 完整示例：<code>"OlivOS"</code> → Logo</h2>
+      <pre><code>preimage = "olivos-avatar-v1\0" + "599423" + "\0" + "OlivOS"
+SHA-256  = a400cf63a896685e76d91cd7d673e0cfa5aa30179539d963b1ef7916a04184e2
+bits     = 101001000000000011
+groups   = 101 001 000 000 000 011</code></pre>
+      <table class="doc-table">
+        <thead><tr><th>核心</th><th>循环码</th><th>状态位 [1,2,3]</th><th>条带</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><code>101</code></td><td>110</td><td>1 类 + 2 类</td></tr>
+          <tr><td>2</td><td><code>001</code></td><td>001</td><td>3 类</td></tr>
+          <tr><td>3</td><td><code>000</code></td><td>000</td><td>无</td></tr>
+          <tr><td>4</td><td><code>000</code></td><td>000</td><td>无</td></tr>
+          <tr><td>5</td><td><code>000</code></td><td>000</td><td>无</td></tr>
+          <tr><td>6</td><td><code>011</code></td><td>010</td><td>2 类</td></tr>
+        </tbody>
+      </table>
+      <p>得到配置 <code>[(1,1), (2,1), (3,2), (2,6)]</code>，即原 Logo 形状；最后按第 4、5 节遮挡、背景与边框规则渲染成图像。</p>
+
+      <h2>7. 盐值与版本</h2>
+      <ul>
+        <li>算法域字符串为 <code>olivos-avatar-v1</code>，修改域字符串或默认盐值都会得到一套全新映射。</li>
+        <li>搜索满足指定映射的盐值：穷举盐值并检查 SHA-256 前 18 位是否等于目标编码。</li>
+        <li>运行时也可以传入临时盐值：<code>identicon.encode(text, salt)</code>。</li>
+      </ul>
+
+      <h2>8. 站点使用</h2>
+      <p>在 <a href="./index.html#generator">生成器</a> 输入任意文本即可实时预览，选择下载尺寸、圆角与背景样式后点击「下载 PNG」即可导出对应图像；当前文本会同步到页面 URL 的 <code>?text=</code> 参数，便于分享。</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-info">
+        <p class="footer-brand">OlivOS 头像</p>
+        <p class="muted small">avatar.olivos.run · 文本 → 确定性头像</p>
+      </div>
+      <nav class="footer-links" aria-label="相关链接">
+        <a href="https://plugin.olivos.run/" target="_blank" rel="noopener noreferrer">OlivOS 插件市场</a>
+        <a href="./algorithm.html">算法说明</a>
+        <a href="https://github.com/OlivOS-Team/OlivOS-Avatar" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      var THEME_KEY = 'olivos-avatar-theme';
+      var themeToggle = document.getElementById('themeToggle');
+      function applyTheme(theme) {
+        var isDark = theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+        var meta = document.getElementById('themeColorMeta');
+        if (meta) meta.setAttribute('content', isDark ? '#242933' : '#00A0EA');
+        if (themeToggle) {
+          themeToggle.setAttribute('aria-label', isDark ? '切换浅色模式' : '切换深色模式');
+          themeToggle.setAttribute('title', isDark ? '切换浅色模式' : '切换深色模式');
+          themeToggle.setAttribute('aria-pressed', String(isDark));
+        }
+      }
+      applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      themeToggle.addEventListener('click', function () {
+        var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        try { localStorage.setItem(THEME_KEY, next); } catch (error) {}
+        applyTheme(next);
+      });
+      var header = document.getElementById('siteHeader');
+      var syncHeader = function () { header.classList.toggle('is-scrolled', window.scrollY > 8); };
+      syncHeader();
+      window.addEventListener('scroll', syncHeader, { passive: true });
+      var menuToggle = document.getElementById('menuToggle');
+      var siteNav = document.getElementById('siteNav');
+      menuToggle.addEventListener('click', function () {
+        var open = siteNav.classList.toggle('is-open');
+        menuToggle.setAttribute('aria-expanded', String(open));
+        menuToggle.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+      });
+      siteNav.addEventListener('click', function () {
+        siteNav.classList.remove('is-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+        menuToggle.setAttribute('aria-label', '打开导航菜单');
+      });
+    })();
+  </script>
+</body>
+</html>

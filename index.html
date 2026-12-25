@@ -251,9 +251,13 @@
               <div class="range-head"><label for="rRadius">圆角程度</label><output id="rRadiusOut">36%</output></div>
               <input type="range" id="rRadius" min="0" max="100" step="1" value="36">
             </div>
+            <div class="color-row">
+              <div class="color-head"><label for="bgColor">背景颜色</label><output id="bgColorOut">#00A0EA</output></div>
+              <input type="color" id="bgColor" value="#00a0ea">
+            </div>
             <label class="option-row">
               <input type="checkbox" id="tBgGradient" checked>
-              <span><strong>背景渐变</strong></span>
+              <span><strong>背景渐变</strong><small>由背景颜色计算明暗两端</small></span>
             </label>
           </div>
           <details class="advanced-panel">

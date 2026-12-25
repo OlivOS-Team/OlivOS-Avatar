@@ -4,12 +4,18 @@
   const CLASS_COLOR = { 1: '#3ddc84', 2: '#ff9a3c', 3: '#ff4d6d' };
   const CLS_BIT = { 1: 4, 2: 2, 3: 1 };
   const THEME_KEY = 'olivos-avatar-theme';
+  // The background color is the single source of truth: the gradient endpoints
+  // are always derived from it (same hue/saturation, lightness scaled).
+  const DEFAULT_BG_COLOR = '#00a0ea';
+  const BG_GRADIENT_LIGHT = 1.05;
+  const BG_GRADIENT_DARK = 0.84;
 
   const state = {
     text: 'OlivOS',
     config: [],
     rounded: true,
     radiusPct: 36,
+    bgColor: DEFAULT_BG_COLOR,
     backgroundGradient: true,
     occlusion: true,
     colorize: false,
@@ -136,6 +142,50 @@
   }
 
   // ------------------------------------------------------------ drawing
+  function hexToHsl(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    if (d === 0) return [0, 0, l];
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return [h / 6, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    if (s === 0) return [l, l, l];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue = (t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)];
+  }
+
+  function bgGradientStops(hex) {
+    const [h, s, l] = hexToHsl(hex);
+    const scale = (k) => hslToRgb(h, s, Math.min(1, l * k))
+      .map((v) => Math.round(v * 255));
+    return { light: scale(BG_GRADIENT_LIGHT), dark: scale(BG_GRADIENT_DARK) };
+  }
+
+  function rgbCss(rgb) {
+    return `rgb(${rgb.join(',')})`;
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
     ctx.beginPath();
@@ -217,12 +267,13 @@
     roundRect(ctx, 0, 0, GEO.SIZE, GEO.SIZE, cornerRadius);
     ctx.clip();
     if (opts.backgroundGradient) {
+      const { light, dark } = bgGradientStops(opts.bgColor);
       const grad = ctx.createLinearGradient(0, 0, 44, 44);
-      grad.addColorStop(0, 'rgb(0,172,246)');
-      grad.addColorStop(1, 'rgb(0,120,196)');
+      grad.addColorStop(0, rgbCss(light));
+      grad.addColorStop(1, rgbCss(dark));
       ctx.fillStyle = grad;
     } else {
-      ctx.fillStyle = '#00a0ea';
+      ctx.fillStyle = opts.bgColor;
     }
     ctx.fillRect(0, 0, GEO.SIZE, GEO.SIZE);
     ctx.restore();
@@ -309,6 +360,7 @@
     return {
       rounded: state.rounded,
       radiusPct: state.radiusPct,
+      bgColor: state.bgColor,
       backgroundGradient: state.backgroundGradient,
       occlusion: state.occlusion,
       colorize: state.colorize,
@@ -321,6 +373,7 @@
     return {
       rounded: state.rounded,
       radiusPct: state.radiusPct,
+      bgColor: state.bgColor,
       backgroundGradient: state.backgroundGradient,
       occlusion: true,
       colorize: false,
@@ -500,6 +553,7 @@
   seedInput.value = initialText;
   applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   syncRadiusUI();
+  syncBgColorUI();
   applyText(initialText, false);
 
   // --------------------------------------------------------------- UI
@@ -512,6 +566,11 @@
     radiusEl.disabled = !state.rounded;
     row.classList.toggle('disabled', !state.rounded);
     out.textContent = (state.rounded ? state.radiusPct : 0) + '%';
+  }
+
+  function syncBgColorUI() {
+    $('bgColor').value = state.bgColor;
+    $('bgColorOut').textContent = state.bgColor.toUpperCase();
   }
 
   $('generateForm').addEventListener('submit', (event) => {
@@ -599,6 +658,11 @@
   });
   $('tBgGradient').addEventListener('change', (event) => {
     state.backgroundGradient = event.target.checked;
+    renderPreview();
+  });
+  $('bgColor').addEventListener('input', (event) => {
+    state.bgColor = event.target.value;
+    syncBgColorUI();
     renderPreview();
   });
   $('tOcclusion').addEventListener('change', (event) => {

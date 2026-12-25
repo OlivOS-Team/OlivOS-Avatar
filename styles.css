@@ -705,9 +705,9 @@ canvas#stage {
 .option-row strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .option-row small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 
-.range-row { padding: 8px 10px; background: var(--control-bg); border: 1px solid var(--line); }
+.range-row, .color-row { padding: 8px 10px; background: var(--control-bg); border: 1px solid var(--line); }
 .range-row.disabled { opacity: 0.5; }
-.range-head {
+.range-head, .color-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -717,8 +717,20 @@ canvas#stage {
   font-size: 12px;
   font-weight: 600;
 }
-.range-head output { color: var(--text); font-family: var(--font-mono); font-size: 12px; }
+.range-head output, .color-head output { color: var(--text); font-family: var(--font-mono); font-size: 12px; }
 .range-row input[type="range"] { width: 100%; accent-color: var(--accent); display: block; }
+.color-row input[type="color"] {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+.color-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
+.color-row input[type="color"]::-webkit-color-swatch { border: none; border-radius: var(--radius); }
 
 .advanced-panel { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .advanced-panel summary {

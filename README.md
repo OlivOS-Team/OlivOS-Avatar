@@ -1,4 +1,4 @@
-# OlivOS 头像（avatar.olivos.run）
+# OlivOS 脸谱（avatar.olivos.run）
 
 输入任意文本，生成确定性的 OlivOS 风格几何头像，并可下载对应 PNG 图像的静态网站。
 

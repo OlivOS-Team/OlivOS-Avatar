@@ -9,9 +9,19 @@
   const DEFAULT_BG_COLOR = '#00a0ea';
   const BG_GRADIENT_LIGHT = 1.05;
   const BG_GRADIENT_DARK = 0.84;
+  // Optional text drawn at the centre of the ring. The opening inside the ring
+  // is about 16 high and 18.5 wide in the 44 space; the text is scaled to fit.
+  const CENTER_TEXT_MAX = 3;
+  const CENTER_TEXT_BOX = { w: 12.4, h: 8.6 };
+  const CENTER_TEXT_MAX_SIZE = 12.5;
+  const CENTER_TEXT_FONT = '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+  // Count user-perceived characters: "❤️" (with variation selector) is one.
+  const CENTER_SEGMENTER = (typeof Intl !== 'undefined' && Intl.Segmenter)
+    ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
 
   const state = {
     text: 'OlivOS',
+    centerText: '',
     config: [],
     rounded: true,
     radiusPct: 36,
@@ -27,6 +37,7 @@
   const canvas = $('stage');
   const seedInput = $('seedInput');
   const codeInput = $('codeInput');
+  const centerInput = $('centerText');
   const coreCodesEl = $('coreCodes');
   const codeStatus = $('codeStatus');
   const currentTextEl = $('currentText');
@@ -238,6 +249,58 @@
     ctx.restore();
   }
 
+  function limitCenterText(value) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw) return '';
+    if (CENTER_SEGMENTER) {
+      return Array.from(CENTER_SEGMENTER.segment(raw))
+        .slice(0, CENTER_TEXT_MAX).map((s) => s.segment).join('');
+    }
+    return Array.from(raw).slice(0, CENTER_TEXT_MAX).join('');
+  }
+
+  // Drawn in device pixels rather than the scaled 44 space: ink metrics are
+  // reported at pixel precision, which is far too coarse for a ~9px font.
+  function drawCenterText(ctx, text, color, k) {
+    const cx = GEO.C[0] * k;
+    const cy = GEO.C[1] * k;
+    const base = 1000;
+    ctx.save();
+    // Measure the ink at a large size, then scale it into the ring opening.
+    ctx.font = `bold ${base}px ${CENTER_TEXT_FONT}`;
+    const big = ctx.measureText(text);
+    const hasInkBox = Number.isFinite(big.actualBoundingBoxAscent);
+    let size = CENTER_TEXT_MAX_SIZE * 0.7;
+    if (hasInkBox) {
+      const inkW = (big.actualBoundingBoxLeft + big.actualBoundingBoxRight) / base;
+      const inkH = (big.actualBoundingBoxAscent + big.actualBoundingBoxDescent) / base;
+      size = Math.min(
+        CENTER_TEXT_MAX_SIZE,
+        CENTER_TEXT_BOX.w / Math.max(inkW, 1e-6),
+        CENTER_TEXT_BOX.h / Math.max(inkH, 1e-6),
+      );
+    }
+    ctx.font = `bold ${size * k}px ${CENTER_TEXT_FONT}`;
+    ctx.fillStyle = color;
+    if (!hasInkBox) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, cx, cy);
+      ctx.restore();
+      return;
+    }
+    // Centre the ink box (not the advance width / baseline) on the ring centre.
+    const m = ctx.measureText(text);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(
+      text,
+      cx - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
+      cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
+    );
+    ctx.restore();
+  }
+
   function drawAvatar(target, pixelSize, opts) {
     const ctx = target.getContext('2d');
     target.width = pixelSize;
@@ -331,6 +394,11 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(layer, 0, 0);
 
+    if (opts.centerText) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawCenterText(ctx, opts.centerText, ringColor, k);
+    }
+
     if (opts.showCores) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.scale(k, k);
@@ -361,6 +429,7 @@
       rounded: state.rounded,
       radiusPct: state.radiusPct,
       bgColor: state.bgColor,
+      centerText: state.centerText,
       backgroundGradient: state.backgroundGradient,
       occlusion: state.occlusion,
       colorize: state.colorize,
@@ -374,6 +443,7 @@
       rounded: state.rounded,
       radiusPct: state.radiusPct,
       bgColor: state.bgColor,
+      centerText: state.centerText,
       backgroundGradient: state.backgroundGradient,
       occlusion: true,
       colorize: false,
@@ -514,12 +584,16 @@
     updateCoreCodes();
     syncTrace();
     renderPreview();
-    if (updateUrl) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('text', text);
-      url.searchParams.delete('code');
-      window.history.replaceState(null, '', url);
-    }
+    if (updateUrl) syncUrl();
+  }
+
+  function syncUrl() {
+    const url = new URL(window.location.href);
+    url.searchParams.set('text', state.text);
+    url.searchParams.delete('code');
+    if (state.centerText) url.searchParams.set('center', state.centerText);
+    else url.searchParams.delete('center');
+    window.history.replaceState(null, '', url);
   }
 
   function applyCodeText(text, keepInput) {
@@ -554,6 +628,8 @@
   applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   syncRadiusUI();
   syncBgColorUI();
+  state.centerText = limitCenterText(params.get('center'));
+  syncCenterTextUI();
   applyText(initialText, false);
 
   // --------------------------------------------------------------- UI
@@ -576,6 +652,18 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+  }
+
+  function updateCenterCount() {
+    const chars = CENTER_SEGMENTER
+      ? Array.from(CENTER_SEGMENTER.segment(state.centerText))
+      : Array.from(state.centerText);
+    $('centerTextOut').textContent = chars.length + '/' + CENTER_TEXT_MAX;
+  }
+
+  function syncCenterTextUI() {
+    centerInput.value = state.centerText;
+    updateCenterCount();
   }
 
   $('generateForm').addEventListener('submit', (event) => {
@@ -677,6 +765,19 @@
       renderPreview();
     });
   });
+  // While an IME composition is in progress the field must not be rewritten,
+  // otherwise the composition (e.g. Chinese pinyin input) is cancelled.
+  let centerComposing = false;
+  function applyCenterInput(commit) {
+    state.centerText = limitCenterText(centerInput.value);
+    if (commit && centerInput.value !== state.centerText) centerInput.value = state.centerText;
+    updateCenterCount();
+    renderPreview();
+    if (commit && state.text !== null) syncUrl();
+  }
+  centerInput.addEventListener('compositionstart', () => { centerComposing = true; });
+  centerInput.addEventListener('compositionend', () => { centerComposing = false; applyCenterInput(true); });
+  centerInput.addEventListener('input', () => { applyCenterInput(!centerComposing); });
   $('tOcclusion').addEventListener('change', (event) => {
     state.occlusion = event.target.checked;
     renderPreview();

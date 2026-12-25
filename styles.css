@@ -705,7 +705,7 @@ canvas#stage {
 .option-row strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .option-row small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 
-.range-row, .color-row { padding: 8px 10px; background: var(--control-bg); border: 1px solid var(--line); }
+.range-row, .color-row, .text-row { padding: 8px 10px; background: var(--control-bg); border: 1px solid var(--line); }
 .range-row.disabled { opacity: 0.5; }
 .range-head, .color-head {
   display: flex;
@@ -719,6 +719,8 @@ canvas#stage {
 }
 .range-head output, .color-head output { color: var(--text); font-family: var(--font-mono); font-size: 12px; }
 .range-row input[type="range"] { width: 100%; accent-color: var(--accent); display: block; }
+.text-row input[type="text"] { padding: 7px 10px; font-size: 13px; }
+.text-row-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .color-row input[type="color"] {
   display: block;
   width: 100%;

@@ -267,6 +267,17 @@
               <input type="checkbox" id="tBgGradient" checked>
               <span><strong>背景渐变</strong><small>由背景颜色计算明暗两端</small></span>
             </label>
+            <div class="text-row">
+              <div class="range-head"><label for="centerText">中心文字</label><output id="centerTextOut">0/3</output></div>
+              <input
+                type="text"
+                id="centerText"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="留空则不显示，最多 3 个字符"
+              >
+              <small class="text-row-hint">彩色 emoji 会保留原色；白色符号请用文本符号（如 ♡）</small>
+            </div>
           </div>
           <details class="advanced-panel">
             <summary>高级调试显示</summary>

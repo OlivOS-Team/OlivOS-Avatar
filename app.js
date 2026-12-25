@@ -492,6 +492,16 @@
     return true;
   }
 
+  // ------------------------------------------------------------- init
+  // Render before wiring events: a missing control can break a later binding,
+  // but the first paint (default "OlivOS", or ?text=) must still happen.
+  const params = new URLSearchParams(window.location.search);
+  const initialText = params.has('text') ? params.get('text') : 'OlivOS';
+  seedInput.value = initialText;
+  applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  syncRadiusUI();
+  applyText(initialText, false);
+
   // --------------------------------------------------------------- UI
   function syncRadiusUI() {
     const roundedEl = $('tRounded');
@@ -737,12 +747,4 @@
       menuToggle.setAttribute('aria-expanded', 'false');
     }
   });
-
-  // ------------------------------------------------------------- init
-  const params = new URLSearchParams(window.location.search);
-  const initialText = params.has('text') ? params.get('text') : 'OlivOS';
-  seedInput.value = initialText;
-  applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  syncRadiusUI();
-  applyText(initialText, false);
 })();

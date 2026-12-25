@@ -3,6 +3,8 @@
 
   const CLASS_COLOR = { 1: '#3ddc84', 2: '#ff9a3c', 3: '#ff4d6d' };
   const CLS_BIT = { 1: 4, 2: 2, 3: 1 };
+  // Marks a core tile as the button that steps its cyclic code.
+  const CORE_STEP_ICON = '<svg class="core-code-step" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>';
   const THEME_KEY = 'olivos-avatar-theme';
   // The background color is the single source of truth: the gradient endpoints
   // are always derived from it (same hue/saturation, lightness scaled).
@@ -153,7 +155,8 @@
       const core = idx + 1;
       const present = presentClasses(core);
       const desc = present.length ? present.map((cls) => `${cls} 类`).join('、') : '无';
-      return `<div class="core-code${present.length ? ' active' : ''}" title="核心 ${core}：${desc}"><span>核心 ${core}</span><b>${group}</b></div>`;
+      const step = '点击切换到下一个循环码';
+      return `<button type="button" class="core-code${present.length ? ' active' : ''}" data-core="${core}" title="核心 ${core}：${desc}。${step}" aria-label="核心 ${core}，循环码 ${group}，${step}"><span>核心 ${core}</span><b>${group}</b>${CORE_STEP_ICON}</button>`;
     }).join('');
     traceCodeEl.textContent = formatCode(groups);
   }
@@ -705,7 +708,7 @@
     codeInput.value = formatCode(result.groups);
     codeInput.classList.remove('invalid');
     codeStatus.classList.remove('error');
-    codeStatus.textContent = '输入 # 后 6 位数字（每位 0~7）可调整图形';
+    codeStatus.textContent = '输入 # 后 6 位数字（每位 0~7）可调整图形，点击核心可循环切换';
     state.config = configFromGroups(result.groups);
     updateCoreCodes();
     syncTrace();
@@ -948,6 +951,21 @@
   });
   codeInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') codeInput.blur();
+  });
+
+  // A core tile steps its cyclic code 0→1→…→7→0, which flips exactly one
+  // strip class per click. It is the same as typing the new code by hand.
+  coreCodesEl.addEventListener('click', (event) => {
+    const tile = event.target.closest('.core-code');
+    if (!tile) return;
+    const core = Number(tile.dataset.core);
+    const hadFocus = tile.contains(document.activeElement);
+    const groups = currentCodeGroups();
+    groups[core - 1] = bits3((parseInt(groups[core - 1], 2) + 1) % 8);
+    applyCodeText(formatCode(groups), false);
+    syncUrl();
+    // The tiles were rebuilt, so hand focus back for keyboard users.
+    if (hadFocus) coreCodesEl.querySelector(`[data-core="${core}"]`).focus();
   });
 
   $('tRounded').addEventListener('change', (event) => {

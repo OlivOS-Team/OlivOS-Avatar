@@ -658,14 +658,21 @@ canvas#stage {
   gap: 4px;
   margin-top: 12px;
 }
+/* A tile is a button that steps its core's cyclic code. */
 .core-code {
+  position: relative;
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
   background: var(--control-bg);
   border: 1px solid var(--line);
+  border-radius: 0;
   padding: 4px 1px 5px;
   text-align: center;
   font-size: 10px;
   color: var(--muted);
   line-height: 1.3;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
 }
 .core-code b {
   display: block;
@@ -673,8 +680,21 @@ canvas#stage {
   font-size: 12.5px;
   color: var(--text);
 }
+.core-code:hover { border-color: var(--accent); }
+.core-code:hover b { color: var(--accent); }
+.core-code:active { transform: translateY(1px); }
+.core-code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .core-code.active { border-color: var(--accent); background: var(--panel-tint); }
 .core-code.active b { color: var(--brand); }
+.core-code-step {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.core-code:hover .core-code-step,
+.core-code:focus-visible .core-code-step { color: var(--accent); }
 
 .code-status {
   margin: 6px 0 0;

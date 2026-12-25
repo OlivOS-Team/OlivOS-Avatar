@@ -4,14 +4,6 @@
   const CLASS_COLOR = { 1: '#3ddc84', 2: '#ff9a3c', 3: '#ff4d6d' };
   const CLS_BIT = { 1: 4, 2: 2, 3: 1 };
   const THEME_KEY = 'olivos-avatar-theme';
-  const EXAMPLES = [
-    'OlivOS',
-    'OlivOS Companion',
-    '青果先锋',
-    'avatar.olivos.run',
-    'OlivOS Plugin Hub',
-    'OlivaDice',
-  ];
 
   const state = {
     text: 'OlivOS',
@@ -614,13 +606,6 @@
   $('tOutline').addEventListener('change', (event) => {
     state.showOutlines = event.target.checked;
     renderPreview();
-  });
-
-  $('randomBtn').addEventListener('click', () => {
-    const pool = EXAMPLES.filter((item) => item !== seedInput.value);
-    const text = pool[Math.floor(Math.random() * pool.length)] || 'OlivOS';
-    seedInput.value = text;
-    applyText(text, true);
   });
 
   $('randomStringBtn').addEventListener('click', () => {

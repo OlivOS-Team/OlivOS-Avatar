@@ -554,12 +554,12 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger) !important; }
 
 /* ---------- Generator ---------- */
 
-/* One centred column: preview, options, code, then the algorithm link. */
+/* One column as wide as the hero above it: preview, options, code, then the
+   algorithm link. */
 .generator {
   display: grid;
   gap: 16px;
-  max-width: 800px;
-  margin: 20px auto 0;
+  margin-top: 20px;
 }
 
 .preview-panel { padding: 18px; }
@@ -571,11 +571,12 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger) !important; }
   align-items: center;
   justify-content: center;
 }
-/* Sized so that the preview and the options below it fit one screen. */
+/* Centred in the full-width panel, and kept moderate so that the options
+   below it stay within reach of one screen. */
 canvas#stage {
   display: block;
   width: 100%;
-  max-width: 400px;
+  max-width: 480px;
   height: auto;
   aspect-ratio: 1 / 1;
 }

@@ -13,6 +13,7 @@
 - 分享：当前文本同步到 URL 的 `?text=` 参数，可一键复制链接
 - 高级调试显示：遮挡裁切、组件着色、核心编号、组件轮廓（仅预览显示）
 - 算法说明：页面内展示文本 → 编码 → 条带 → 图像流程，附 `ALGORITHM.md`
+- 关于页面：站点说明、免责声明与格言
 
 ## 本地运行
 
@@ -35,6 +36,7 @@ python -m http.server 8765 --bind 127.0.0.1
 | `geometry.js` | 六边形环与三类组件几何 |
 | `identicon.js` | 加盐 SHA-256 → 18 位循环码映射 |
 | `algorithm.html` | 算法说明页面（站点内渲染） |
+| `about.html` | 关于页面（站点说明、免责声明与格言） |
 | `ALGORITHM.md` | 从文本到图像的完整算法说明（Markdown 原稿） |
 | `assets/logo.png` | OlivOS 品牌 logo |
 | `CNAME` | 自定义域名 `avatar.olivos.run` |

@@ -1165,6 +1165,31 @@ html.dark .algorithm-dialog { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
   white-space: pre !important;
 }
 
+/* ---------- About page ---------- */
+
+.about-page > .panel + .panel { margin-top: 16px; }
+.about-head-main { display: flex; align-items: center; gap: 16px; }
+.about-logo { display: block; flex: 0 0 auto; }
+.about-quote { margin: 0; }
+.doc-panel .about-quote p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+.about-quote footer { margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.about-page .about-section h2 { margin-top: 0; }
+.about-disclaimer { border-left: 3px solid var(--accent); }
+.doc-panel ol.about-terms { margin: 14px 0 4px; }
+.doc-panel .about-terms li { margin: 10px 0; font-weight: 600; line-height: 1.7; }
+.about-terms li::marker { color: var(--brand); font-weight: 700; }
+.about-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+/* .doc-panel a 的选择器会盖过 .btn 的文字颜色，这里改回控件色 */
+.doc-panel .about-links a.btn,
+.doc-panel .about-links a.btn:hover { color: var(--control-text); }
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 960px) {

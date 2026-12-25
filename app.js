@@ -20,6 +20,12 @@
   // Count user-perceived characters: "❤️" (with variation selector) is one.
   const CENTER_SEGMENTER = (typeof Intl !== 'undefined' && Intl.Segmenter)
     ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
+  // Blur of the strips, as the standard deviation of a Gaussian in the 44
+  // space at 100%. The strips are T (about 3.43) thick: by BLUR_MAX a strip
+  // only reaches about half brightness and the ring has melted into a glow.
+  const BLUR_MAX = 2.5;
+  // A Gaussian is indistinguishable from zero this many sigmas out.
+  const BLUR_TAILS = 3;
 
   // Defaults are also what the share link leaves out, so a link only carries
   // the settings that were actually changed.
@@ -28,6 +34,7 @@
     radiusPct: 36,
     bgColor: DEFAULT_BG_COLOR,
     backgroundGradient: true,
+    blurPct: 0,
     occlusion: true,
     colorize: false,
     showCores: false,
@@ -259,6 +266,55 @@
     ctx.restore();
   }
 
+  // Draws the strips layer at (0, 0) of the target, softened by a Gaussian of
+  // the given standard deviation in device pixels. ctx.filter is the real
+  // thing. Browsers without it (Safari before 18) get an approximation:
+  // halving keeps every pixel counted and scaling up smooths with a tent, and
+  // a few rounds of both come close to a Gaussian (sigma about 0.58 * 2^n).
+  function drawStrips(ctx, layer, pad, blur) {
+    if (blur < 0.05) {
+      ctx.drawImage(layer, -pad, -pad);
+      return;
+    }
+    if (typeof ctx.filter === 'string') {
+      ctx.filter = `blur(${blur}px)`;
+      ctx.drawImage(layer, -pad, -pad);
+      ctx.filter = 'none';
+      return;
+    }
+    const smooth = (canvas) => {
+      const c = canvas.getContext('2d');
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
+      return c;
+    };
+    const scaled = (src, w, h) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      smooth(canvas).drawImage(src, 0, 0, w, h);
+      return canvas;
+    };
+    const levels = Math.max(1, Math.min(10, Math.round(Math.log2(blur * 1.73))));
+    const pyramid = [layer];
+    for (let i = 0; i < levels; i++) {
+      pyramid.push(scaled(
+        pyramid[i],
+        Math.max(1, Math.round(pyramid[i].width / 2)),
+        Math.max(1, Math.round(pyramid[i].height / 2)),
+      ));
+    }
+    let src = pyramid[levels];
+    for (let i = levels; i > 0; i--) {
+      src = scaled(src, pyramid[i - 1].width, pyramid[i - 1].height);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, -pad, -pad);
+    ctx.restore();
+  }
+
   function limitCenterText(value) {
     const raw = String(value == null ? '' : value).trim();
     if (!raw) return '';
@@ -361,10 +417,14 @@
     const cornerRadius = opts.rounded
       ? (opts.radiusPct / 100) * (GEO.SIZE / 2)
       : 0;
+    const blur = (opts.blurPct / 100) * BLUR_MAX * k;
+    // The strips run past the canvas, and blurring needs that room: cut at the
+    // canvas edge, the fade would eat into the strips along the border.
+    const pad = blur >= 0.05 ? Math.ceil(BLUR_TAILS * blur) : 0;
 
     const layer = document.createElement('canvas');
-    layer.width = pixelSize;
-    layer.height = pixelSize;
+    layer.width = pixelSize + pad * 2;
+    layer.height = pixelSize + pad * 2;
 
     const ring = GEO.ringPolys();
     const comps = state.config.map(([cls, core]) => ({
@@ -396,8 +456,9 @@
     // ---- strips layer
     const lctx = layer.getContext('2d');
     lctx.setTransform(1, 0, 0, 1, 0, 0);
-    lctx.clearRect(0, 0, pixelSize, pixelSize);
+    lctx.clearRect(0, 0, layer.width, layer.height);
     lctx.save();
+    lctx.translate(pad, pad);
     lctx.scale(k, k);
 
     const c2 = comps.filter((c) => c.cls === 2);
@@ -430,11 +491,6 @@
       });
     }
 
-    if (opts.showOutlines) {
-      comps.forEach((c) => {
-        strokePoly(lctx, c.poly, opts.colorize ? '#ffffff' : '#ffe066', 0.35);
-      });
-    }
     lctx.restore();
 
     // ---- composite onto background clipped to the border shape
@@ -444,7 +500,17 @@
     roundRect(ctx, 0, 0, GEO.SIZE, GEO.SIZE, cornerRadius);
     ctx.clip();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(layer, 0, 0);
+    drawStrips(ctx, layer, pad, blur);
+
+    // Debug outlines stay sharp, so they go on top of the blur.
+    if (opts.showOutlines) {
+      ctx.save();
+      ctx.scale(k, k);
+      comps.forEach((c) => {
+        strokePoly(ctx, c.poly, opts.colorize ? '#ffffff' : '#ffe066', 0.35);
+      });
+      ctx.restore();
+    }
 
     if (opts.centerText) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -483,6 +549,7 @@
       bgColor: state.bgColor,
       centerText: state.centerText,
       backgroundGradient: state.backgroundGradient,
+      blurPct: state.blurPct,
       occlusion: state.occlusion,
       colorize: state.colorize,
       showCores: state.showCores,
@@ -497,6 +564,7 @@
       bgColor: state.bgColor,
       centerText: state.centerText,
       backgroundGradient: state.backgroundGradient,
+      blurPct: state.blurPct,
       occlusion: true,
       colorize: false,
       showCores: false,
@@ -668,6 +736,7 @@
     put('radius', state.radiusPct === DEFAULTS.radiusPct ? '' : String(state.radiusPct));
     put('bg', state.bgColor === DEFAULTS.bgColor ? '' : state.bgColor.slice(1));
     put('gradient', state.backgroundGradient ? '' : '0');
+    put('blur', state.blurPct ? String(state.blurPct) : '');
     put('occlusion', state.occlusion ? '' : '0');
     put('colorize', state.colorize ? '1' : '');
     put('cores', state.showCores ? '1' : '');
@@ -697,6 +766,8 @@
     const bg = (params.get('bg') || '').match(/^#?([0-9a-f]{6})$/i);
     if (bg) state.bgColor = '#' + bg[1].toLowerCase();
     if (params.has('gradient')) state.backgroundGradient = readBool(params.get('gradient'));
+    const blur = parseInt(params.get('blur'), 10);
+    if (Number.isFinite(blur)) state.blurPct = Math.min(100, Math.max(0, blur));
     if (params.has('occlusion')) state.occlusion = readBool(params.get('occlusion'));
     if (params.has('colorize')) state.colorize = readBool(params.get('colorize'));
     if (params.has('cores')) state.showCores = readBool(params.get('cores'));
@@ -743,6 +814,7 @@
   applyTheme(storedTheme() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   syncRadiusUI();
   syncBgColorUI();
+  syncBlurUI();
   syncToggleUI();
   downloadSizeEl.value = String(state.downloadSize);
   state.centerText = limitCenterText(params.get('center'));
@@ -775,6 +847,11 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+  }
+
+  function syncBlurUI() {
+    $('rBlur').value = String(state.blurPct);
+    $('rBlurOut').textContent = state.blurPct + '%';
   }
 
   function syncToggleUI() {
@@ -890,6 +967,12 @@
     state.backgroundGradient = event.target.checked;
     commitChange();
   });
+  $('rBlur').addEventListener('input', (event) => {
+    state.blurPct = parseInt(event.target.value, 10);
+    syncBlurUI();
+    renderPreview();
+  });
+  $('rBlur').addEventListener('change', syncUrl);
   $('bgColor').addEventListener('input', (event) => {
     state.bgColor = event.target.value;
     syncBgColorUI();

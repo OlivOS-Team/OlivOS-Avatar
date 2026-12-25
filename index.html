@@ -267,6 +267,11 @@
               <input type="checkbox" id="tBgGradient" checked>
               <span><strong>背景渐变</strong><small>由背景颜色计算明暗两端</small></span>
             </label>
+            <div class="range-row">
+              <div class="range-head"><label for="rBlur">模糊程度</label><output id="rBlurOut">0%</output></div>
+              <input type="range" id="rBlur" min="0" max="100" step="1" value="0">
+              <small class="text-row-hint">柔化条带形成光晕，0% 为关闭；中心文字不受影响</small>
+            </div>
             <div class="text-row">
               <div class="range-head"><label for="centerText">中心文字</label><output id="centerTextOut">0/3</output></div>
               <input

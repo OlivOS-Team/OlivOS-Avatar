@@ -14,7 +14,9 @@
   const CENTER_TEXT_MAX = 3;
   const CENTER_TEXT_BOX = { w: 12.4, h: 8.6 };
   const CENTER_TEXT_MAX_SIZE = 12.5;
-  const CENTER_TEXT_FONT = '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+  // Impact (bundled with Windows and macOS) only has a regular cut, so whatever
+  // it cannot render falls back to this stack in bold.
+  const CENTER_TEXT_FALLBACK = '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
   // Count user-perceived characters: "❤️" (with variation selector) is one.
   const CENTER_SEGMENTER = (typeof Intl !== 'undefined' && Intl.Segmenter)
     ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
@@ -259,45 +261,87 @@
     return Array.from(raw).slice(0, CENTER_TEXT_MAX).join('');
   }
 
-  // Drawn in device pixels rather than the scaled 44 space: ink metrics are
-  // reported at pixel precision, which is far too coarse for a ~9px font.
+  // Impact only has a regular cut and synthetic bolding clogs its counters, so
+  // characters it covers are drawn plain while the rest (CJK, symbols, emoji)
+  // keep the bold fallback. The line is therefore laid out in runs, in device
+  // pixels rather than the scaled 44 space: ink metrics are reported at pixel
+  // precision, which is far too coarse for a ~9px font.
+  function centerTextRuns(ctx, text) {
+    const glyphs = CENTER_SEGMENTER
+      ? Array.from(CENTER_SEGMENTER.segment(text)).map((s) => s.segment)
+      : Array.from(text);
+    const runs = [];
+    for (const g of glyphs) {
+      // Impact renders the glyph if putting it in front changes the width.
+      ctx.font = '72px monospace';
+      const byFallback = ctx.measureText(g).width;
+      ctx.font = '72px Impact, monospace';
+      const covered = ctx.measureText(g).width !== byFallback;
+      const last = runs[runs.length - 1];
+      if (last && last.covered === covered) last.text += g;
+      else runs.push({ text: g, covered });
+    }
+    return runs;
+  }
+
+  function centerRunFont(px, run) {
+    return (run.covered ? '' : 'bold ') + px + 'px ' + (run.covered ? 'Impact, ' : '') + CENTER_TEXT_FALLBACK;
+  }
+
+  // Ink box of the whole line, relative to the start of the line and to the
+  // shared baseline (top extends upwards, bottom downwards). The browser signs
+  // the descent: it is negative when the ink ends above the baseline (♡, -),
+  // so it must not be clamped to zero.
+  function measureCenterRuns(ctx, runs, px) {
+    let x = 0;
+    let minX = Infinity, maxX = -Infinity, top = -Infinity, bottom = -Infinity;
+    for (const run of runs) {
+      ctx.font = centerRunFont(px, run);
+      const m = ctx.measureText(run.text);
+      minX = Math.min(minX, x - m.actualBoundingBoxLeft);
+      maxX = Math.max(maxX, x + m.actualBoundingBoxRight);
+      top = Math.max(top, m.actualBoundingBoxAscent);
+      bottom = Math.max(bottom, m.actualBoundingBoxDescent);
+      x += m.width;
+    }
+    return { minX, maxX, top, bottom };
+  }
+
   function drawCenterText(ctx, text, color, k) {
     const cx = GEO.C[0] * k;
     const cy = GEO.C[1] * k;
-    const base = 1000;
     ctx.save();
-    // Measure the ink at a large size, then scale it into the ring opening.
-    ctx.font = `bold ${base}px ${CENTER_TEXT_FONT}`;
-    const big = ctx.measureText(text);
-    const hasInkBox = Number.isFinite(big.actualBoundingBoxAscent);
-    let size = CENTER_TEXT_MAX_SIZE * 0.7;
-    if (hasInkBox) {
-      const inkW = (big.actualBoundingBoxLeft + big.actualBoundingBoxRight) / base;
-      const inkH = (big.actualBoundingBoxAscent + big.actualBoundingBoxDescent) / base;
-      size = Math.min(
-        CENTER_TEXT_MAX_SIZE,
-        CENTER_TEXT_BOX.w / Math.max(inkW, 1e-6),
-        CENTER_TEXT_BOX.h / Math.max(inkH, 1e-6),
-      );
-    }
-    ctx.font = `bold ${size * k}px ${CENTER_TEXT_FONT}`;
-    ctx.fillStyle = color;
-    if (!hasInkBox) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const runs = centerTextRuns(ctx, text);
+    ctx.font = centerRunFont(1000, runs[0]);
+    if (!Number.isFinite(ctx.measureText(runs[0].text).actualBoundingBoxAscent)) {
+      // No ink metrics available: fall back to plain centred bold text.
+      ctx.font = `bold ${CENTER_TEXT_MAX_SIZE * 0.7 * k}px ${CENTER_TEXT_FALLBACK}`;
+      ctx.fillStyle = color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, cx, cy);
       ctx.restore();
       return;
     }
-    // Centre the ink box (not the advance width / baseline) on the ring centre.
-    const m = ctx.measureText(text);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(
-      text,
-      cx - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
-      cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
+    // Scale the ink of the line into the opening of the ring.
+    const big = measureCenterRuns(ctx, runs, 1000);
+    const size = Math.min(
+      CENTER_TEXT_MAX_SIZE,
+      CENTER_TEXT_BOX.w / Math.max((big.maxX - big.minX) / 1000, 1e-6),
+      CENTER_TEXT_BOX.h / Math.max((big.top + big.bottom) / 1000, 1e-6),
     );
+    // Centre the ink box of the line (not its advance width) on the ring centre.
+    const m = measureCenterRuns(ctx, runs, size * k);
+    ctx.fillStyle = color;
+    let x = cx - (m.minX + m.maxX) / 2;
+    const y = cy + (m.top - m.bottom) / 2;
+    for (const run of runs) {
+      ctx.font = centerRunFont(size * k, run);
+      ctx.fillText(run.text, x, y);
+      x += ctx.measureText(run.text).width;
+    }
     ctx.restore();
   }
 
